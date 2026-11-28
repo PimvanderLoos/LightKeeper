@@ -229,11 +229,12 @@ public final class SpigotLightkeeperAgentPlugin extends JavaPlugin
     {
         final String bukkitVersion = Bukkit.getBukkitVersion();
         if (!bukkitVersion.equals(SUPPORTED_MINECRAFT_VERSION)
-            && !bukkitVersion.startsWith(SUPPORTED_MINECRAFT_VERSION + "-"))
+            && !bukkitVersion.startsWith(SUPPORTED_MINECRAFT_VERSION + "-")
+            && !bukkitVersion.startsWith(RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION + ".build."))
         {
             throw new IllegalStateException(
-                "Unsupported Bukkit version '%s'. This agent only supports Minecraft version '%s'."
-                    .formatted(bukkitVersion, SUPPORTED_MINECRAFT_VERSION)
+                "Unsupported Bukkit version '%s'. Supported Minecraft versions: %s and Paper %s."
+                    .formatted(bukkitVersion, SUPPORTED_MINECRAFT_VERSION, RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION)
             );
         }
 

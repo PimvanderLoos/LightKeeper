@@ -26,9 +26,12 @@ public final class RuntimeProtocol
     public static final int UNIX_SOCKET_PATH_MAX_BYTES = 100;
 
     /**
-     * Minecraft server version supported by this LightKeeper build.
+     * Default Minecraft server version selected by this LightKeeper build.
      */
     public static final String SUPPORTED_MINECRAFT_VERSION = loadSupportedMinecraftVersion();
+
+    /** Additional Paper Minecraft version supported by this LightKeeper build. */
+    public static final String PAPER_26_3_MINECRAFT_VERSION = "26.3";
 
     /** Version of the LightKeeper distribution, independent of the consumer project's version. */
     public static final String LIGHTKEEPER_VERSION = loadMetadata("lightkeeperVersion");

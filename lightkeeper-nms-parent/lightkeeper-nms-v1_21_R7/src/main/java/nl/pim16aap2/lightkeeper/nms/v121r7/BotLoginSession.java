@@ -43,6 +43,8 @@ final class BotLoginSession implements InvocationHandler
     private volatile @Nullable Object connection;
     private volatile @Nullable Object listenerProxy;
     private volatile @Nullable String locale;
+    /** The last client teleport position, confined to the Netty event loop. */
+    private @Nullable Object teleportPosition;
     private volatile String playerName = "";
     /**
      * Set when the connection is no longer live (denied, disconnected, timed out, or failed). Gates packet
@@ -240,7 +242,7 @@ final class BotLoginSession implements InvocationHandler
                 }
                 case KEEP_ALIVE -> reflection.answerKeepAlive(connection(), packet);
                 case PING -> reflection.answerPing(connection(), packet);
-                case TELEPORT -> reflection.acceptTeleport(connection(), packet);
+                case TELEPORT -> teleportPosition = reflection.acceptTeleport(connection(), packet, teleportPosition);
                 case GAME_LOGIN -> completeJoined();
                 case CUSTOM_QUERY -> reflection.answerCustomQuery(connection(), packet);
                 case COOKIE_REQUEST -> reflection.answerCookieRequest(connection(), packet);

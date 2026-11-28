@@ -1,6 +1,8 @@
 package nl.pim16aap2.lightkeeper.provisioning;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -53,6 +55,47 @@ class PaperDownloadsClientTest
         assertThat(result.minecraftVersion()).isEqualTo("1.21.11");
         assertThat(result.buildId()).isEqualTo(116L);
         assertThat(result.sha256()).isEqualTo("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"26.3, 263", "26.3-255, 255"})
+    void resolveBuild_shouldSelectLatestOrPinnedStableBuild(String selector, long expectedBuild)
+        throws Exception
+    {
+        // setup
+        final URI buildsUri = URI.create("https://fill.papermc.io/v3/projects/paper/versions/26.3/builds");
+        final PaperDownloadsClient client = createClient(Map.of(
+            buildsUri,
+            """
+                [
+                  {
+                    "id": 263,
+                    "channel": "STABLE",
+                    "downloads": {
+                      "server:default": {
+                        "url": "https://fill-data.papermc.io/v1/objects/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/paper.jar"
+                      }
+                    }
+                  },
+                  {
+                    "id": 255,
+                    "channel": "STABLE",
+                    "downloads": {
+                      "server:default": {
+                        "url": "https://fill-data.papermc.io/v1/objects/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/paper.jar"
+                      }
+                    }
+                  }
+                ]
+                """
+        ));
+
+        // execute
+        final PaperBuildMetadata result = client.resolveBuild(selector);
+
+        // verify
+        assertThat(result.minecraftVersion()).isEqualTo("26.3");
+        assertThat(result.buildId()).isEqualTo(expectedBuild);
     }
 
     @Test
@@ -155,9 +198,9 @@ class PaperDownloadsClientTest
         ));
 
         // execute + verify
-        assertThatThrownBy(() -> client.resolveBuild("1.21.11"))
+        assertThatThrownBy(() -> client.resolveBuild("1.21.11-116"))
             .isInstanceOf(ProvisioningException.class)
-            .hasMessageContaining("Could not find a stable Paper build");
+            .hasMessageContaining("Could not find a stable Paper build matching '1.21.11-116'");
     }
 
     @Test

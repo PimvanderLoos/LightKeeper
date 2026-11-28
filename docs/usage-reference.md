@@ -267,7 +267,10 @@ class VaultIT
 ```
 
 Plugin dependencies intentionally do not support floating latest versions. Use an exact Maven version, exact Modrinth
-version/version ID, or exact URL plus checksum. `latest-supported` is available for the Paper/Spigot server version only.
+version/version ID, or exact URL plus checksum. `latest-supported` selects the default Minecraft version (currently
+1.21.11) for Paper or Spigot. Select Paper 26.3 with `<serverVersion>26.3</serverVersion>` for the latest stable
+build of that version, or `<serverVersion>26.3-255</serverVersion>` to pin build 255. Paper 26.3 requires a
+Java 25+ server runtime.
 
 ## Caching and Retry Behavior
 

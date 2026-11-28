@@ -73,7 +73,7 @@ public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
     private volatile @Nullable IBotLoginDriver botLoginDriver;
 
     /**
-     * Initializes reflective handles for the Paper 1.21.11 server internals.
+     * Initializes reflective handles for the supported Paper and Spigot server internals.
      */
     public BotPlayerNmsAdapterV1_21_R7()
     {

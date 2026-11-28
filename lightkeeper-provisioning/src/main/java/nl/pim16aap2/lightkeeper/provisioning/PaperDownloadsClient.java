@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.regex.Pattern;
 
 /**
@@ -31,6 +32,8 @@ public final class PaperDownloadsClient
     private static final String STABLE_CHANNEL = "STABLE";
     private static final String SERVER_DOWNLOAD_KEY = "server:default";
     private static final String LATEST_SUPPORTED = "latest-supported";
+    private static final Pattern VERSION_SELECTOR =
+        Pattern.compile("(?<version>[0-9]+(?:\\.[0-9]+)+)(?:-(?<build>[1-9][0-9]*))?");
     private static final Pattern URL_HASH_PATTERN =
         Pattern.compile(".*/v1/objects/(?<hash>[a-fA-F0-9]{64})/.*");
 
@@ -71,46 +74,97 @@ public final class PaperDownloadsClient
     }
 
     /**
-     * Resolves a stable Paper build for a requested version or the {@code latest-supported} alias.
+     * Resolves a stable Paper build for the requested Minecraft version.
      *
      * @param requestedVersion
-     *     Requested Minecraft/Paper version or {@code latest-supported}.
+     *     A Minecraft version, an exact version and build (for example {@code 26.3-255}), or
+     *     {@code latest-supported} to use the default Minecraft version.
      * @return Resolved Paper build metadata.
      * @throws ProvisioningException
-     *     When metadata resolution fails.
+     *     When the requested version or build is unsupported or metadata resolution fails.
      */
     public PaperBuildMetadata resolveBuild(String requestedVersion)
         throws ProvisioningException
     {
-        final String resolvedVersion = resolveSupportedMinecraftVersion(requestedVersion);
-
-        return resolveStableBuildForVersion(resolvedVersion)
+        final VersionSelection selection = parseVersionSelection(requestedVersion);
+        return resolveStableBuildForVersion(selection.minecraftVersion(), selection.buildId())
             .orElseThrow(() -> new ProvisioningException(
-                "Could not find a stable Paper build for version '%s'.".formatted(resolvedVersion))
+                "Could not find a stable Paper build matching '%s'.".formatted(requestedVersion))
             );
     }
 
-    private static String resolveSupportedMinecraftVersion(String requestedVersion)
+    /**
+     * Checks whether a version selector can be resolved by this LightKeeper build.
+     *
+     * @param requestedVersion
+     *     The requested version selector.
+     * @return True if the selector is supported. This check does not query PaperMC.
+     */
+    public static boolean supportsVersion(String requestedVersion)
+    {
+        try
+        {
+            parseVersionSelection(requestedVersion);
+            return true;
+        }
+        catch (IllegalArgumentException | ProvisioningException exception)
+        {
+            return false;
+        }
+    }
+
+    private static VersionSelection parseVersionSelection(String requestedVersion)
         throws ProvisioningException
     {
-        final String normalizedRequestedVersion = Objects.requireNonNull(requestedVersion, "requestedVersion")
-            .trim();
-        if (normalizedRequestedVersion.isEmpty())
+        final String normalizedVersion = Objects.requireNonNull(requestedVersion, "requestedVersion").trim();
+        if (normalizedVersion.isEmpty())
+        {
             throw new IllegalArgumentException("requestedVersion may not be blank.");
+        }
 
-        if (normalizedRequestedVersion.equalsIgnoreCase(LATEST_SUPPORTED))
-            return RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION;
+        if (normalizedVersion.equalsIgnoreCase(LATEST_SUPPORTED))
+        {
+            return new VersionSelection(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION, OptionalLong.empty());
+        }
 
-        if (normalizedRequestedVersion.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION))
-            return normalizedRequestedVersion;
+        final var selector = VERSION_SELECTOR.matcher(normalizedVersion);
+        if (selector.matches())
+        {
+            final String version = selector.group("version");
+            if (version.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION) ||
+                version.equals(RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION))
+            {
+                final String build = selector.group("build");
+                try
+                {
+                    return new VersionSelection(
+                        version,
+                        build == null ? OptionalLong.empty() : OptionalLong.of(Long.parseLong(build))
+                    );
+                }
+                catch (NumberFormatException exception)
+                {
+                    throw new ProvisioningException("Invalid Paper build ID in '%s'.".formatted(normalizedVersion),
+                        exception);
+                }
+            }
+        }
 
         throw new ProvisioningException(
-            "Unsupported Paper version '%s'. This LightKeeper build supports Minecraft version '%s'."
-                .formatted(normalizedRequestedVersion, RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION)
+            "Unsupported Paper version '%s'. Choose %s or %s, optionally followed by a build ID (e.g. 26.3-255)."
+                .formatted(
+                    normalizedVersion,
+                    RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION,
+                    RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION
+                )
         );
     }
 
-    private Optional<PaperBuildMetadata> resolveStableBuildForVersion(String minecraftVersion)
+    private record VersionSelection(String minecraftVersion, OptionalLong buildId)
+    {
+    }
+
+    private Optional<PaperBuildMetadata> resolveStableBuildForVersion(String minecraftVersion, OptionalLong buildId)
         throws ProvisioningException
     {
         final URI buildsUri = URI.create("%s/versions/%s/builds".formatted(PROJECT_URI, minecraftVersion));
@@ -124,8 +178,11 @@ public final class PaperDownloadsClient
         final List<BuildResponse> buildResponses = parseBuildResponses(root);
         for (final BuildResponse buildResponse : buildResponses)
         {
-            if (!STABLE_CHANNEL.equalsIgnoreCase(buildResponse.channel()))
+            if (!STABLE_CHANNEL.equalsIgnoreCase(buildResponse.channel()) ||
+                (buildId.isPresent() && buildResponse.id() != buildId.getAsLong()))
+            {
                 continue;
+            }
 
             final DownloadResponse downloadResponse = buildResponse.downloads().get(SERVER_DOWNLOAD_KEY);
             if (downloadResponse == null || downloadResponse.url() == null || downloadResponse.url().isBlank())

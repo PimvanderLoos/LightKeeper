@@ -6,6 +6,7 @@ import nl.pim16aap2.lightkeeper.provisioning.assets.ResolvedPluginArtifact;
 import nl.pim16aap2.lightkeeper.runtime.GeneratedMetadata;
 import nl.pim16aap2.lightkeeper.runtime.ModulePlanPaths;
 import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
+import nl.pim16aap2.lightkeeper.provisioning.PaperDownloadsClient;
 import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 import nl.pim16aap2.lightkeeper.runtime.TestModuleAnchor;
 import org.apache.maven.artifact.versioning.ComparableVersion;
@@ -137,10 +138,15 @@ final class DoctorInspection
             }
             final String version = value(configuration, "serverVersion", "lightkeeper.serverVersion",
                 PrepareServerConfigurationValidator.DEFAULT_SERVER_VERSION);
-            final boolean supported = version.equals(PrepareServerConfigurationValidator.DEFAULT_SERVER_VERSION) ||
-                version.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION);
+            final boolean paper = type.equals(PrepareServerConfigurationValidator.SERVER_TYPE_PAPER);
+            final boolean supported = paper ? PaperDownloadsClient.supportsVersion(version) :
+                version.equals(PrepareServerConfigurationValidator.DEFAULT_SERVER_VERSION) ||
+                    version.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION);
+            final String supportedVersions = paper
+                ? RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION + " and " + RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION
+                : RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION;
             add(supported ? OK : WARN, "Server " + execution.getId(), type + "; requested version " + version
-                + "; this agent supports " + RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION,
+                + "; this agent supports " + supportedVersions,
                 supported ? "" : "Use latest-supported unless deliberately investigating a different runtime; "
                     + "the LightKeeper infrastructure must remain compatible.");
             final String java = value(configuration, "javaExecutablePath", "lightkeeper.javaExecutablePath",

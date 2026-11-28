@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 /**
- * Resolves and holds the (fully reflective) Paper/Spigot 1.21.11 surface used by {@link BotLoginPipelineDriver}
+ * Resolves the reflective Paper and Spigot login surface used by {@link BotLoginPipelineDriver}
  * to drive the vanilla login pipeline over a real loopback TCP connection.
  *
  * <p>Nothing here references a Minecraft/Netty type at compile time: every class, method, field, and enum
@@ -142,6 +142,7 @@ final class BotLoginReflection
     private final Constructor<?> keepAlivePacketConstructor;
     private final Constructor<?> pongPacketConstructor;
     private final Constructor<?> acceptTeleportationConstructor;
+    private final @Nullable TeleportPosition teleportPosition;
     private final Constructor<?> clientInformationPacketConstructor;
     private final Class<?> clientInformationClass;
     private final Method clientInformationCreateDefaultMethod;
@@ -309,9 +310,25 @@ final class BotLoginReflection
                 "net.minecraft.network.protocol.common.ServerboundKeepAlivePacket").getConstructor(long.class);
             pongPacketConstructor = resolveFirst(
                 "net.minecraft.network.protocol.common.ServerboundPongPacket").getConstructor(int.class);
-            acceptTeleportationConstructor = resolveFirst(
+            final Class<?> acceptTeleportationClass = resolveFirst(
                 "net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket",
-                "net.minecraft.network.protocol.game.PacketPlayInTeleportAccept").getConstructor(int.class);
+                "net.minecraft.network.protocol.game.PacketPlayInTeleportAccept");
+            Constructor<?> teleportConstructor;
+            TeleportPosition positionFields = null;
+            try
+            {
+                teleportConstructor = acceptTeleportationClass.getConstructor(int.class);
+            }
+            catch (NoSuchMethodException exception)
+            {
+                // Paper 26.3 combines teleport acknowledgement and the client's resulting position in one packet.
+                teleportConstructor = acceptTeleportationClass.getConstructor(
+                    int.class, double.class, double.class, double.class, float.class, float.class
+                );
+                positionFields = TeleportPosition.resolve(serverClassLoader);
+            }
+            acceptTeleportationConstructor = teleportConstructor;
+            teleportPosition = positionFields;
 
             clientInformationClass = NmsReflectionUtils.resolveClass(
                 "net.minecraft.server.level.ClientInformation", serverClassLoader);
@@ -617,13 +634,75 @@ final class BotLoginReflection
     }
 
     /**
-     * Acknowledges a teleport so the server accepts the bot's position.
+     * Acknowledges a teleport and returns the resulting client position when the protocol requires it.
      */
-    void acceptTeleport(Object connection, Object positionPacket)
+    @Nullable Object acceptTeleport(Object connection, Object packet, @Nullable Object previousPosition)
         throws ReflectiveOperationException
     {
-        final int id = ((Number) readNoArg(positionPacket, int.class)).intValue();
-        sendMethod.invoke(connection, acceptTeleportationConstructor.newInstance(id));
+        final int id = ((Number) readNoArg(packet, int.class)).intValue();
+        if (teleportPosition == null)
+        {
+            sendMethod.invoke(connection, acceptTeleportationConstructor.newInstance(id));
+            return null;
+        }
+
+        final Object updatedPosition = teleportPosition.calculateAbsolute().invoke(
+            null,
+            previousPosition == null ? teleportPosition.origin() : previousPosition,
+            teleportPosition.change().invoke(packet),
+            teleportPosition.relatives().invoke(packet)
+        );
+        final Object coordinates = teleportPosition.coordinates().invoke(updatedPosition);
+        final Object acknowledgement = acceptTeleportationConstructor.newInstance(
+            id,
+            teleportPosition.x().invoke(coordinates),
+            teleportPosition.y().invoke(coordinates),
+            teleportPosition.z().invoke(coordinates),
+            teleportPosition.yRot().invoke(updatedPosition),
+            teleportPosition.xRot().invoke(updatedPosition)
+        );
+        sendMethod.invoke(connection, acknowledgement);
+        return updatedPosition;
+    }
+
+    /**
+     * Reflection handles for Paper 26.3's position-bearing teleport acknowledgement.
+     */
+    private record TeleportPosition(
+        Method change,
+        Method relatives,
+        Method calculateAbsolute,
+        Method coordinates,
+        Method x,
+        Method y,
+        Method z,
+        Method yRot,
+        Method xRot,
+        Object origin
+    )
+    {
+        private static TeleportPosition resolve(ClassLoader loader)
+            throws ReflectiveOperationException
+        {
+            final Class<?> positionPacket = NmsReflectionUtils.resolveClass(
+                "net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket", loader);
+            final Class<?> change = NmsReflectionUtils.resolveClass(
+                "net.minecraft.world.entity.PositionMoveRotation", loader);
+            final Class<?> vector = NmsReflectionUtils.resolveClass("net.minecraft.world.phys.Vec3", loader);
+            final Object zero = vector.getField("ZERO").get(null);
+            return new TeleportPosition(
+                positionPacket.getMethod("change"),
+                positionPacket.getMethod("relatives"),
+                change.getMethod("calculateAbsolute", change, change, java.util.Set.class),
+                change.getMethod("position"),
+                vector.getMethod("x"),
+                vector.getMethod("y"),
+                vector.getMethod("z"),
+                change.getMethod("yRot"),
+                change.getMethod("xRot"),
+                change.getConstructor(vector, vector, float.class, float.class).newInstance(zero, zero, 0F, 0F)
+            );
+        }
     }
 
     /**
