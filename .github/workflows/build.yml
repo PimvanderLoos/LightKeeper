@@ -32,6 +32,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set up JDK 25 for Minecraft 26.3
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 25
+
       - name: Set up JDK 21
         uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
@@ -66,6 +72,21 @@ jobs:
             pmd:check \
             jacoco:report \
             -Dgoal=helpmojo
+
+      - name: Verify Minecraft 26.3 on Paper and Spigot
+        run: |
+          mvn --batch-mode --show-version --no-transfer-progress \
+            -pl lightkeeper-integration-tests \
+            "-Dlightkeeper.javaExecutablePath=$JAVA_HOME_25_X64/bin/java" \
+            -Dlightkeeper.integration.server-version=26.3 \
+            -Dlightkeeper.integration.paper.server-version=26.3-255 \
+            '-Dit.test=LightkeeperFullLoginIT,LightkeeperFullLoginSessionIT#fullLogin_shouldAck*' verify
+
+      - name: Refresh aggregate coverage with Minecraft 26.3
+        run: |
+          mvn --batch-mode --no-transfer-progress \
+            -pl lightkeeper-report-aggregate -am \
+            -DskipTests -DskipITs -Dmaven.javadoc.skip=true verify
 
       - name: Generate public API documentation
         env:
