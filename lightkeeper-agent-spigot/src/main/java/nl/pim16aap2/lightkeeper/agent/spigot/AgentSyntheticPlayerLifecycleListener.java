@@ -99,13 +99,14 @@ final class AgentSyntheticPlayerLifecycleListener implements Listener
         final String details = "player disconnected; quitMessage=%s"
             .formatted(Objects.requireNonNullElse(event.getQuitMessage(), "<none>"));
         playerStore.markPlayerDisconnected(player.getUniqueId(), details);
+        playerStore.completeRemoval(player, true);
         logger.info(
             "LK_AGENT: Synthetic player '%s' (%s) disconnected: %s"
                 .formatted(player.getName(), player.getUniqueId(), details));
     }
 
     /**
-     * Logs attempted kicks without treating them as disconnects because the event may be cancelled.
+     * Logs attempted kicks and reports a plugin veto to a pending removal request.
      *
      * @param event
      *     Bukkit kick event.
@@ -116,6 +117,10 @@ final class AgentSyntheticPlayerLifecycleListener implements Listener
         final Player player = event.getPlayer();
         if (!playerStore.isSyntheticPlayer(player.getUniqueId()))
             return;
+        if (event.isCancelled())
+        {
+            playerStore.completeRemoval(player, false);
+        }
         logger.info(
             "LK_AGENT: Synthetic player '%s' (%s) kick event: cancelled=%s reason=%s"
                 .formatted(player.getName(), player.getUniqueId(), event.isCancelled(), event.getReason()));

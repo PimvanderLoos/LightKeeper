@@ -42,9 +42,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 
@@ -56,6 +58,9 @@ import java.util.logging.Level;
  */
 final class AgentPlayerActions
 {
+    /** Reason sent to full-login bots when LightKeeper closes their connection. */
+    private static final String BOT_REMOVAL_REASON = "LightKeeper bot removed.";
+
     /**
      * Owning plugin used for logging and permission attachment scope.
      */
@@ -448,61 +453,102 @@ final class AgentPlayerActions
         throws Exception
     {
         final UUID uuid = command.uuid();
-        mainThreadExecutor.callOnMainThread(() ->
+        final var disconnect = new CompletableFuture<Boolean>();
+        final Player player = playerStore.beginRemoval(uuid, disconnect);
+        final long timeoutSeconds = mainThreadExecutor.syncOperationTimeoutSeconds();
+        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        try
         {
-            final Player player = playerStore.getRequiredPlayer(uuid);
-            removeRegisteredPlayer(uuid, player);
-            plugin.getLogger().info(
-                "LK_AGENT: Removed synthetic player '%s' (%s)."
-                    .formatted(player.getName(), player.getUniqueId())
-            );
-            return Boolean.TRUE;
-        });
+            final boolean fullLogin = mainThreadExecutor.callOnMainThread(() ->
+            {
+                playerStore.requireCurrentRemoval(uuid, disconnect);
+                if (fullLoginPlayerIds.contains(uuid))
+                {
+                    // Kick through the real connection so the server owns player-list removal.
+                    if (player.isOnline())
+                    {
+                        player.kickPlayer(BOT_REMOVAL_REASON);
+                    }
+                    if (!player.isOnline())
+                    {
+                        disconnect.complete(true);
+                    }
+                    return true;
+                }
+                removeLegacyPlayer(uuid, player);
+                return false;
+            });
+            if (fullLogin)
+            {
+                awaitDisconnect(disconnect, player, uuid, deadlineNanos);
+                final long remainingSeconds = TimeUnit.NANOSECONDS.toSeconds(deadlineNanos - System.nanoTime());
+                mainThreadExecutor.callOnMainThread(() ->
+                {
+                    playerStore.requireCurrentRemoval(uuid, disconnect);
+                    finishFullLoginRemoval(uuid, player);
+                    return Boolean.TRUE;
+                }, Math.max(1L, remainingSeconds));
+            }
+        }
+        finally
+        {
+            playerStore.endRemoval(uuid, disconnect);
+        }
 
+        plugin.getLogger().info("LK_AGENT: Removed synthetic player '%s' (%s).".formatted(player.getName(), uuid));
         return new RemovePlayer.Response();
     }
 
-    /**
-     * Removes a registered synthetic player through the path matching how it joined (main thread only).
-     *
-     * <p>A {@code FULL_LOGIN} bot owns a real TCP connection, so it must leave through the real disconnect
-     * flow ({@code Player#kickPlayer}): the play-phase disconnect packet reaches the login driver, the channel
-     * closes, and {@code PlayerQuitEvent} fires on the regular quit path. Removing such a bot through the
-     * legacy player-list removal would leave its connection open — the server times it out ~30 seconds later
-     * and runs the removal a second time, which crashes Paper ({@code EntityScheduler}: "Already retired").
-     * Legacy-spawn bots have no real connection and keep the reflective removal path.
-     *
-     * <p>{@code PlayerKickEvent} is cancellable on both distros, so a vetoing plugin would silently turn the
-     * kick into a no-op while the agent reports success — a permanent ghost bot whose driver keeps answering
-     * keep-alives. The disconnect completes synchronously inside {@code kickPlayer} on both jars, so the
-     * {@code isOnline()} probe below reliably reflects the outcome; a vetoed kick fails loud BEFORE any agent
-     * state is mutated, keeping the removal cleanly retryable.
-     *
-     * @param uuid
-     *     UUID of the player to remove.
-     * @param player
-     *     The registered player instance.
-     * @throws AgentProtocolException
-     *     If a plugin cancelled the {@code PlayerKickEvent} of a full-login bot's removal.
-     */
-    private void removeRegisteredPlayer(UUID uuid, Player player)
+    private static void awaitDisconnect(
+        CompletableFuture<Boolean> disconnect,
+        Player player,
+        UUID uuid,
+        long deadlineNanos)
+        throws Exception
     {
-        if (fullLoginPlayerIds.contains(uuid))
+        try
         {
-            player.kickPlayer("LightKeeper bot removed.");
-            if (player.isOnline())
+            // Quit may be delivered on a later tick. Keep the main thread free to process it.
+            if (!disconnect.isDone() && Bukkit.isPrimaryThread())
+            {
+                throw new IllegalStateException("Cannot await the bot disconnect on the Bukkit main thread.");
+            }
+            if (!disconnect.get(deadlineNanos - System.nanoTime(), TimeUnit.NANOSECONDS))
+            {
                 throw new AgentProtocolException(
                     AgentErrorCode.REQUEST_FAILED,
-                    ("PlayerKickEvent was cancelled by a plugin: full-login bot '%s' (%s) is still online and "
-                        + "was NOT removed.").formatted(player.getName(), uuid));
-            fullLoginPlayerIds.remove(uuid);
-            playerStore.removePermissionAttachment(uuid, player);
+                    "PlayerKickEvent was cancelled by a plugin: full-login bot '%s' (%s) is still online."
+                        .formatted(player.getName(), uuid)
+                );
+            }
         }
-        else
+        catch (TimeoutException exception)
         {
-            playerStore.removePermissionAttachment(uuid, player);
-            botPlayerNmsAdapter.removePlayer(player);
+            throw new AgentProtocolException(
+                AgentErrorCode.TIMEOUT,
+                "Full-login bot '%s' (%s) did not disconnect within the removal deadline."
+                    .formatted(player.getName(), uuid),
+                exception
+            );
         }
+        catch (InterruptedException exception)
+        {
+            Thread.currentThread().interrupt();
+            throw new AgentProtocolException(AgentErrorCode.INTERRUPTED, "Interrupted while removing bot.", exception);
+        }
+    }
+
+    private void finishFullLoginRemoval(UUID uuid, Player player)
+    {
+        playerStore.removePermissionAttachment(uuid, player);
+        fullLoginPlayerIds.remove(uuid);
+        playerStore.removeSyntheticPlayer(uuid);
+    }
+
+    private void removeLegacyPlayer(UUID uuid, Player player)
+    {
+        playerStore.removePermissionAttachment(uuid, player);
+        botPlayerNmsAdapter.removePlayer(player);
         playerStore.removeSyntheticPlayer(uuid);
     }
 
@@ -819,7 +865,18 @@ final class AgentPlayerActions
             try
             {
                 final Player player = playerStore.getRequiredPlayer(uuid);
-                removeRegisteredPlayer(uuid, player);
+                if (fullLoginPlayerIds.contains(uuid))
+                {
+                    if (player.isOnline())
+                    {
+                        player.kickPlayer(BOT_REMOVAL_REASON);
+                    }
+                    finishFullLoginRemoval(uuid, player);
+                }
+                else
+                {
+                    removeLegacyPlayer(uuid, player);
+                }
             }
             catch (Exception exception)
             {

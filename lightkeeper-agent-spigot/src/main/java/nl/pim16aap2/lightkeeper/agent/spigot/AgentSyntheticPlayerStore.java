@@ -12,8 +12,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Thread-safe registry for synthetic players and related per-player state.
@@ -42,12 +44,68 @@ final class AgentSyntheticPlayerStore
      */
     Player getRequiredPlayer(UUID uuid)
     {
+        return getRequiredState(uuid).player;
+    }
+
+    private SyntheticPlayerState getRequiredState(UUID uuid)
+    {
         final SyntheticPlayerState state = players.get(uuid);
         if (state == null)
+        {
             throw new AgentProtocolException(
-                AgentErrorCode.PLAYER_NOT_REGISTERED,
-                "Synthetic player '%s' is not registered.".formatted(uuid));
+                AgentErrorCode.PLAYER_NOT_REGISTERED, "Synthetic player '%s' is not registered.".formatted(uuid)
+            );
+        }
+        return state;
+    }
+
+    /** Claims one removal for the registered player and returns the instance protected by that claim. */
+    Player beginRemoval(UUID uuid, CompletableFuture<Boolean> disconnect)
+    {
+        final SyntheticPlayerState state = getRequiredState(uuid);
+        if (!state.pendingRemoval.compareAndSet(null, disconnect))
+        {
+            throw new AgentProtocolException(
+                AgentErrorCode.REQUEST_FAILED,
+                "Synthetic player '%s' already has a removal in progress.".formatted(uuid)
+            );
+        }
         return state.player;
+    }
+
+    /** Verifies that a queued removal still belongs to the current registration. */
+    void requireCurrentRemoval(UUID uuid, CompletableFuture<Boolean> disconnect)
+    {
+        if (!disconnect.equals(getRequiredState(uuid).pendingRemoval.get()))
+        {
+            throw new AgentProtocolException(
+                AgentErrorCode.REQUEST_FAILED, "Synthetic player '%s' changed during removal.".formatted(uuid)
+            );
+        }
+    }
+
+    /** Releases a failed or finished removal claim. */
+    void endRemoval(UUID uuid, CompletableFuture<Boolean> disconnect)
+    {
+        final SyntheticPlayerState state = players.get(uuid);
+        if (state != null)
+        {
+            state.pendingRemoval.compareAndSet(disconnect, null);
+        }
+    }
+
+    /** Reports an observed quit or cancelled kick to the caller of an explicit removal. */
+    void completeRemoval(Player player, boolean disconnected)
+    {
+        final SyntheticPlayerState state = players.get(player.getUniqueId());
+        if (state != null && state.player.equals(player))
+        {
+            final var pending = state.pendingRemoval.get();
+            if (pending != null)
+            {
+                pending.complete(disconnected);
+            }
+        }
     }
 
     /**
@@ -399,6 +457,9 @@ final class AgentSyntheticPlayerStore
          * Recorded lifecycle reason that currently prevents player actions, or {@code null} while active.
          */
         private volatile @Nullable PlayerUnavailability unavailability;
+
+        /** The request awaiting a quit event or kick veto, when a removal is in progress. */
+        private final AtomicReference<@Nullable CompletableFuture<Boolean>> pendingRemoval = new AtomicReference<>();
 
         private SyntheticPlayerState(Player player)
         {

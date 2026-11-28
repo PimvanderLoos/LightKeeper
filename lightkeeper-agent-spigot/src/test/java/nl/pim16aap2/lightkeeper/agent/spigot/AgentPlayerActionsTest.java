@@ -37,7 +37,9 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.permissions.PermissionAttachment;
@@ -889,7 +891,7 @@ class AgentPlayerActionsTest
     }
 
     @Test
-    void handleRemovePlayer_shouldKickFullLoginBotInsteadOfLegacyRemoval()
+    void handleRemovePlayer_shouldAwaitDeferredQuitForFullLoginBot()
         throws Exception
     {
         // setup — drive a successful FULL_LOGIN join (the stubbed plugin manager fires PlayerJoinEvent on
@@ -902,6 +904,17 @@ class AgentPlayerActionsTest
         final Player player = mock();
         when(player.getUniqueId()).thenReturn(uuid);
         when(player.getName()).thenReturn("fullbot");
+        when(player.isOnline()).thenReturn(true);
+        final var lifecycle = new AgentSyntheticPlayerLifecycleListener(
+            fixture.playerStore(), java.util.logging.Logger.getAnonymousLogger()
+        );
+        final var kickRequested = new CompletableFuture<Void>();
+        final var quit = kickRequested.thenRunAsync(() -> lifecycle.onPlayerQuit(new PlayerQuitEvent(player, "quit")));
+        doAnswer(invocation ->
+        {
+            kickRequested.complete(null);
+            return null;
+        }).when(player).kickPlayer(anyString());
         final CreatePlayer.Command createCommand = new CreatePlayer.Command(
             "request-full-rm", "fullbot", null, "world", null, null, null, null, null, true,
             JoinMode.FULL_LOGIN, null);
@@ -918,7 +931,9 @@ class AgentPlayerActionsTest
             // verify — the bot leaves through the real disconnect flow (kick), never the legacy player-list
             // removal that would leave its TCP connection open (Paper crashes on the second removal when the
             // server times that connection out).
+            quit.join();
             verify(player).kickPlayer(anyString());
+            assertThat(fixture.playerStore().isSyntheticPlayer(uuid)).isFalse();
             verify(fixture.nmsAdapter(), never()).removePlayer(any());
         }
     }
@@ -938,6 +953,16 @@ class AgentPlayerActionsTest
         when(player.getUniqueId()).thenReturn(uuid);
         when(player.getName()).thenReturn("fullbot");
         when(player.isOnline()).thenReturn(true);
+        final var lifecycle = new AgentSyntheticPlayerLifecycleListener(
+            fixture.playerStore(), java.util.logging.Logger.getAnonymousLogger()
+        );
+        final var kickEvent = new PlayerKickEvent(player, "LightKeeper bot removed.", "quit");
+        kickEvent.setCancelled(true);
+        doAnswer(invocation ->
+        {
+            lifecycle.onPlayerKick(kickEvent);
+            return null;
+        }).when(player).kickPlayer(anyString());
         final CreatePlayer.Command createCommand = new CreatePlayer.Command(
             "request-full-veto", "fullbot", null, "world", null, null, null, null, null, true,
             JoinMode.FULL_LOGIN, null);
