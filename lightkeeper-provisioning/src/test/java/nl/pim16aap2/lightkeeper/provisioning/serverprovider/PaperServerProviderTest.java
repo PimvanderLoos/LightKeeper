@@ -35,24 +35,6 @@ class PaperServerProviderTest
     );
 
     @Test
-    void createDefaultServerProperties_shouldAllowOfflineBotsOnPaper26Loopback(@TempDir Path tempDirectory)
-        throws Exception
-    {
-        // setup
-        final PaperServerProvider provider = new PaperServerProvider(
-            System.getLogger(getClass().getName()),
-            createProvider(tempDirectory, 1, 0, false).serverSpecification(),
-            new PaperBuildMetadata("26.3", 255, PAPER_BUILD_METADATA.downloadUri(), PAPER_BINARY_SHA256)
-        );
-
-        // execute
-        final String properties = provider.createDefaultServerProperties();
-
-        // verify
-        assertThat(properties).contains("online-mode=false", "server-ip=127.0.0.1", "white-list=false");
-    }
-
-    @Test
     void prepareServer_shouldRetryServerStartupWithoutRebuildingJar(@TempDir Path tempDirectory)
         throws Exception
     {

@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import org.jspecify.annotations.Nullable;
 

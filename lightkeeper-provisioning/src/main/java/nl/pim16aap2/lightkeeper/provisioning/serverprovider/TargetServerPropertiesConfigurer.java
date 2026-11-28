@@ -10,12 +10,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Rewrites target-server {@code server.properties} with runtime-specific networking values.
  */
 public final class TargetServerPropertiesConfigurer
 {
+    /** IPv4 loopback used by offline bot clients. */
+    static final String DEFAULT_IP = "127.0.0.1";
+
+    /** Whitelist setting for generated offline test servers. */
+    static final String DEFAULT_WHITELIST = "false";
+
     private TargetServerPropertiesConfigurer()
     {
     }
@@ -43,7 +50,7 @@ public final class TargetServerPropertiesConfigurer
     }
 
     /**
-     * Rewrites {@code server-port} and {@code query.port} in the target server properties file.
+     * Sets the runtime ports, loopback address, and disabled whitelist before config overlays are applied.
      *
      * @param log
      *     Logger for lifecycle messages.
@@ -71,30 +78,24 @@ public final class TargetServerPropertiesConfigurer
             );
         }
 
-        final List<String> updatedLines = new ArrayList<>(lines.size() + 2);
-        boolean serverPortUpdated = false;
-        boolean queryPortUpdated = false;
+        final Map<String, String> settings = Map.of(
+            "server-port", Integer.toString(port),
+            "query.port", Integer.toString(port),
+            "server-ip", DEFAULT_IP,
+            "white-list", DEFAULT_WHITELIST
+        );
+        final List<String> updatedLines = new ArrayList<>(lines.size() + settings.size());
         for (final String line : lines)
         {
-            if (line.startsWith("server-port="))
+            final int separator = line.indexOf('=');
+            if (separator < 0 || !settings.containsKey(line.substring(0, separator).trim()))
             {
-                updatedLines.add("server-port=" + port);
-                serverPortUpdated = true;
-                continue;
+                updatedLines.add(line);
             }
-            if (line.startsWith("query.port="))
-            {
-                updatedLines.add("query.port=" + port);
-                queryPortUpdated = true;
-                continue;
-            }
-            updatedLines.add(line);
         }
-
-        if (!serverPortUpdated)
-            updatedLines.add("server-port=" + port);
-        if (!queryPortUpdated)
-            updatedLines.add("query.port=" + port);
+        settings.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> updatedLines.add(entry.getKey() + "=" + entry.getValue()));
 
         try
         {

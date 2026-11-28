@@ -2,6 +2,8 @@ package nl.pim16aap2.lightkeeper.provisioning;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.lang.System.Logger;
@@ -17,8 +19,9 @@ import static org.mockito.ArgumentMatchers.*;
 
 class SpigotDownloadsClientTest
 {
-    @Test
-    void resolveBuild_shouldIncludeResolvedBuildToolsBuildNumberInIdentity()
+    @ParameterizedTest
+    @ValueSource(strings = {"1.21.11", "26.3"})
+    void resolveBuild_shouldIncludeResolvedBuildToolsBuildNumberInIdentity(String version)
         throws Exception
     {
         // setup
@@ -37,10 +40,10 @@ class SpigotDownloadsClientTest
         try
         {
             // execute
-            final SpigotBuildMetadata spigotBuildMetadata = spigotDownloadsClient.resolveBuild("1.21.11");
+            final SpigotBuildMetadata spigotBuildMetadata = spigotDownloadsClient.resolveBuild(version);
 
             // verify
-            assertThat(spigotBuildMetadata.minecraftVersion()).isEqualTo("1.21.11");
+            assertThat(spigotBuildMetadata.minecraftVersion()).isEqualTo(version);
             assertThat(spigotBuildMetadata.buildToolsUri()).isEqualTo(buildToolsUri);
             assertThat(spigotBuildMetadata.buildToolsIdentity()).isEqualTo("spigot-buildtools-build-197");
         }
@@ -226,8 +229,9 @@ class SpigotDownloadsClientTest
             .hasMessageContaining("requestedVersion may not be blank");
     }
 
-    @Test
-    void resolveBuild_shouldThrowExceptionWhenVersionIsUnsupported()
+    @ParameterizedTest
+    @ValueSource(strings = {"26.1.2", "26.3-255"})
+    void resolveBuild_shouldThrowExceptionWhenVersionIsUnsupported(String selector)
     {
         // setup
         final SpigotDownloadsClient spigotDownloadsClient = new SpigotDownloadsClient(
@@ -238,7 +242,7 @@ class SpigotDownloadsClientTest
         );
 
         // execute + verify
-        assertThatThrownBy(() -> spigotDownloadsClient.resolveBuild("26.1.2"))
+        assertThatThrownBy(() -> spigotDownloadsClient.resolveBuild(selector))
             .isInstanceOf(ProvisioningException.class)
             .hasMessageContaining("Unsupported Spigot version")
             .hasMessageContaining("1.21.11");

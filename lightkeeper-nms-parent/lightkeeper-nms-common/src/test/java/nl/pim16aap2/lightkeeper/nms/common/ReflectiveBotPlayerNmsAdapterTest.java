@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class BotPlayerNmsAdapterV1_21_R7Test
+class ReflectiveBotPlayerNmsAdapterTest
 {
     @Test
     void resolveClass_shouldResolveKnownClass()
@@ -273,7 +273,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         // setup
         final UUID playerId = UUID.randomUUID();
         final TestChannel channel = new TestChannel("first", " ", "second");
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "playerChannels", new ConcurrentHashMap<>(Map.of(playerId, channel)));
         setField(adapter, "playerMessageQueues", new ConcurrentHashMap<UUID, Queue<String>>());
         setField(adapter, "playerChatComponentQueues", new ConcurrentHashMap<UUID, Queue<String>>());
@@ -292,7 +292,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
     {
         // setup
         final UUID playerId = UUID.randomUUID();
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "playerChannels", new ConcurrentHashMap<UUID, Object>());
 
         // execute
@@ -310,7 +310,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         throws Exception
     {
         // setup
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
 
         // execute + verify
         assertThatThrownBy(() -> adapter.drainReceivedMessages(null))
@@ -327,7 +327,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
     {
         // setup
         final UUID playerId = UUID.randomUUID();
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "playerChannels", new ConcurrentHashMap<>(Map.of(playerId, new FailingChannel())));
         setField(adapter, "playerMessageQueues", new ConcurrentHashMap<UUID, Queue<String>>());
         setField(adapter, "playerChatComponentQueues", new ConcurrentHashMap<UUID, Queue<String>>());
@@ -346,7 +346,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         // setup
         final UUID playerId = UUID.randomUUID();
         final TestChannel channel = new TestChannel(new ComponentPacket(new FakeComponent("hello")));
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "playerChannels", new ConcurrentHashMap<>(Map.of(playerId, channel)));
         setField(adapter, "playerMessageQueues", new ConcurrentHashMap<UUID, Queue<String>>());
         setField(adapter, "playerChatComponentQueues", new ConcurrentHashMap<UUID, Queue<String>>());
@@ -374,7 +374,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         throws Exception
     {
         // setup
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "componentJsonCodec", new FakeCodec());
         setField(adapter, "componentJsonOps", new Object());
         setField(adapter, "componentCodecEncodeStartMethod", FakeCodec.class.getMethod(
@@ -417,7 +417,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         // setup — Spigot's remapped ClientboundSystemChatPacket exposes its component through an obfuscated
         // single-letter record accessor (e.g. IChatBaseComponent b()) that no method-name heuristic matches;
         // keying on the return type follows it, so components are captured on Spigot as well as on Paper.
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "componentJsonCodec", new FakeCodec());
         setField(adapter, "componentJsonOps", new Object());
         setField(adapter, "componentCodecEncodeStartMethod", FakeCodec.class.getMethod(
@@ -452,7 +452,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         throws Exception
     {
         // setup
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "componentJsonCodec", new ThrowingCodec());
         setField(adapter, "componentJsonOps", new Object());
         setField(adapter, "componentCodecEncodeStartMethod", ThrowingCodec.class.getMethod(
@@ -500,7 +500,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
             Map.of(playerId, new ConcurrentLinkedQueue<>(List.of("{}")))
         );
 
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         StaticAccessors.serverPlayerHandle = serverPlayer;
         setField(adapter, "craftPlayerGetHandleMethod", StaticAccessors.class.getMethod("playerHandle"));
         setField(adapter, "playerListRemoveMethod", FakePlayerList.class.getMethod("remove", FakeServerPlayer.class));
@@ -534,7 +534,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
 
         final FakeMinecraftServer server = new FakeMinecraftServer();
         final FakePlayerList playerList = mock();
-        final BotPlayerNmsAdapterV1_21_R7 adapter = allocateAdapter();
+        final ReflectiveBotPlayerNmsAdapter adapter = allocateAdapter();
         setField(adapter, "minecraftServer", server);
         setField(adapter, "playerList", playerList);
         setField(adapter, "playerChannels", new ConcurrentHashMap<>());
@@ -586,7 +586,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
     }
 
     @SuppressWarnings("unchecked")
-    private static BotPlayerNmsAdapterV1_21_R7 allocateAdapter()
+    private static ReflectiveBotPlayerNmsAdapter allocateAdapter()
         throws Exception
     {
         final Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
@@ -594,13 +594,13 @@ class BotPlayerNmsAdapterV1_21_R7Test
         theUnsafeField.setAccessible(true);
         final Object unsafe = theUnsafeField.get(null);
         final Method allocateInstance = unsafeClass.getMethod("allocateInstance", Class.class);
-        return (BotPlayerNmsAdapterV1_21_R7) allocateInstance.invoke(unsafe, BotPlayerNmsAdapterV1_21_R7.class);
+        return (ReflectiveBotPlayerNmsAdapter) allocateInstance.invoke(unsafe, ReflectiveBotPlayerNmsAdapter.class);
     }
 
     private static void setField(Object target, String name, Object value)
         throws Exception
     {
-        final Field field = BotPlayerNmsAdapterV1_21_R7.class.getDeclaredField(name);
+        final Field field = ReflectiveBotPlayerNmsAdapter.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(target, value);
     }
@@ -608,7 +608,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
     private static Object invokeStatic(String methodName, Class<?>[] parameterTypes, Object... arguments)
         throws Exception
     {
-        return invokeStaticOn(BotPlayerNmsAdapterV1_21_R7.class, methodName, parameterTypes, arguments);
+        return invokeStaticOn(ReflectiveBotPlayerNmsAdapter.class, methodName, parameterTypes, arguments);
     }
 
     private static Object invokeStaticOnUtils(String methodName, Class<?>[] parameterTypes, Object... arguments)
@@ -648,7 +648,7 @@ class BotPlayerNmsAdapterV1_21_R7Test
         Object... arguments)
         throws Exception
     {
-        final Method method = BotPlayerNmsAdapterV1_21_R7.class.getDeclaredMethod(methodName, parameterTypes);
+        final Method method = ReflectiveBotPlayerNmsAdapter.class.getDeclaredMethod(methodName, parameterTypes);
         method.setAccessible(true);
         try
         {

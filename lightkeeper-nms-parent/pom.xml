@@ -17,6 +17,8 @@
 
     <modules>
         <module>lightkeeper-nms-api</module>
+        <module>lightkeeper-nms-common</module>
         <module>lightkeeper-nms-v1_21_R7</module>
+        <module>lightkeeper-nms-v26_3</module>
     </modules>
 </project>

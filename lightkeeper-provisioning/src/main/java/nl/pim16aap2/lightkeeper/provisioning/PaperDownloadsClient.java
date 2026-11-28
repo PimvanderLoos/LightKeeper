@@ -1,6 +1,5 @@
 package nl.pim16aap2.lightkeeper.provisioning;
 
-import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
@@ -31,9 +30,6 @@ public final class PaperDownloadsClient
     private static final URI PROJECT_URI = URI.create("https://fill.papermc.io/v3/projects/paper");
     private static final String STABLE_CHANNEL = "STABLE";
     private static final String SERVER_DOWNLOAD_KEY = "server:default";
-    private static final String LATEST_SUPPORTED = "latest-supported";
-    private static final Pattern VERSION_SELECTOR =
-        Pattern.compile("(?<version>[0-9]+(?:\\.[0-9]+)+)(?:-(?<build>[1-9][0-9]*))?");
     private static final Pattern URL_HASH_PATTERN =
         Pattern.compile(".*/v1/objects/(?<hash>[a-fA-F0-9]{64})/.*");
 
@@ -86,82 +82,12 @@ public final class PaperDownloadsClient
     public PaperBuildMetadata resolveBuild(String requestedVersion)
         throws ProvisioningException
     {
-        final VersionSelection selection = parseVersionSelection(requestedVersion);
-        return resolveStableBuildForVersion(selection.minecraftVersion(), selection.buildId())
+        final ServerVersionSelector selection =
+            ServerVersionSelector.parse(ServerVersionSelector.Backend.PAPER, requestedVersion);
+        return resolveStableBuildForVersion(selection.release().minecraftVersion(), selection.buildId())
             .orElseThrow(() -> new ProvisioningException(
                 "Could not find a stable Paper build matching '%s'.".formatted(requestedVersion))
             );
-    }
-
-    /**
-     * Checks whether a version selector can be resolved by this LightKeeper build.
-     *
-     * @param requestedVersion
-     *     The requested version selector.
-     * @return True if the selector is supported. This check does not query PaperMC.
-     */
-    public static boolean supportsVersion(String requestedVersion)
-    {
-        try
-        {
-            parseVersionSelection(requestedVersion);
-            return true;
-        }
-        catch (IllegalArgumentException | ProvisioningException exception)
-        {
-            return false;
-        }
-    }
-
-    private static VersionSelection parseVersionSelection(String requestedVersion)
-        throws ProvisioningException
-    {
-        final String normalizedVersion = Objects.requireNonNull(requestedVersion, "requestedVersion").trim();
-        if (normalizedVersion.isEmpty())
-        {
-            throw new IllegalArgumentException("requestedVersion may not be blank.");
-        }
-
-        if (normalizedVersion.equalsIgnoreCase(LATEST_SUPPORTED))
-        {
-            return new VersionSelection(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION, OptionalLong.empty());
-        }
-
-        final var selector = VERSION_SELECTOR.matcher(normalizedVersion);
-        if (selector.matches())
-        {
-            final String version = selector.group("version");
-            if (version.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION) ||
-                version.equals(RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION))
-            {
-                final String build = selector.group("build");
-                try
-                {
-                    return new VersionSelection(
-                        version,
-                        build == null ? OptionalLong.empty() : OptionalLong.of(Long.parseLong(build))
-                    );
-                }
-                catch (NumberFormatException exception)
-                {
-                    throw new ProvisioningException("Invalid Paper build ID in '%s'.".formatted(normalizedVersion),
-                        exception);
-                }
-            }
-        }
-
-        throw new ProvisioningException(
-            "Unsupported Paper version '%s'. Choose %s or %s, optionally followed by a build ID (e.g. 26.3-255)."
-                .formatted(
-                    normalizedVersion,
-                    RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION,
-                    RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION
-                )
-        );
-    }
-
-    private record VersionSelection(String minecraftVersion, OptionalLong buildId)
-    {
     }
 
     private Optional<PaperBuildMetadata> resolveStableBuildForVersion(String minecraftVersion, OptionalLong buildId)

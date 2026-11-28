@@ -1,5 +1,6 @@
 package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
+import nl.pim16aap2.lightkeeper.nms.api.ServerCompatibility;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.jspecify.annotations.Nullable;
 
@@ -20,7 +21,7 @@ final class PrepareServerConfigurationValidator
     /** Server types implemented by this Maven adapter. */
     static final List<String> SUPPORTED_SERVER_TYPES = List.of(SERVER_TYPE_PAPER, SERVER_TYPE_SPIGOT);
     /** Default server revision alias, resolved against the embedded agent's supported version. */
-    static final String DEFAULT_SERVER_VERSION = "latest-supported";
+    static final String DEFAULT_SERVER_VERSION = ServerCompatibility.LATEST_SUPPORTED;
 
     private final List<String> supportedServerTypes;
 

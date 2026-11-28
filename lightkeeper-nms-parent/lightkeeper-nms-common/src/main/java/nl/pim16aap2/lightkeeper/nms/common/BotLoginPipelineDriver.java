@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import nl.pim16aap2.lightkeeper.nms.api.BotLoginRequest;
 import nl.pim16aap2.lightkeeper.nms.api.IBotLoginDriver;
@@ -7,7 +7,7 @@ import nl.pim16aap2.lightkeeper.nms.api.IBotLoginOutcome;
 import java.util.Objects;
 
 /**
- * Paper/Spigot 1.21.11 full-login driver: drives the vanilla login pipeline over a real loopback TCP
+ * Full-login driver: drives the vanilla login pipeline over a real loopback TCP
  * connection using a fully reflective, per-distribution surface (see {@link BotLoginReflection}).
  *
  * <p>The (larger) login reflection surface is resolved once in the constructor; each {@link #login} runs an
@@ -21,9 +21,9 @@ final class BotLoginPipelineDriver implements IBotLoginDriver
     /**
      * Resolves the full-login reflection surface for the running server.
      */
-    BotLoginPipelineDriver()
+    BotLoginPipelineDriver(TeleportAcknowledgement.Resolver teleportResolver)
     {
-        this.reflection = new BotLoginReflection();
+        this.reflection = new BotLoginReflection(teleportResolver);
     }
 
     @Override

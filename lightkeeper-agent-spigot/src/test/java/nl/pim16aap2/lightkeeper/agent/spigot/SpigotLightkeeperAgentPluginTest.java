@@ -1,7 +1,9 @@
 package nl.pim16aap2.lightkeeper.agent.spigot;
 
+import nl.pim16aap2.lightkeeper.nms.api.ServerCompatibility;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -11,7 +13,6 @@ import java.nio.channels.ServerSocketChannel;
 import java.util.concurrent.ExecutorService;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -157,40 +158,50 @@ class SpigotLightkeeperAgentPluginTest
         verify(serverErrorCapture).uninstall();
     }
 
-    @Test
-    void validateNmsCompatibility_shouldThrowExceptionWhenServerPackageIsUnexpected()
-        throws Exception
+    @ParameterizedTest
+    @CsvSource({
+        "Paper, 1.21.11-R0.1-SNAPSHOT, org.bukkit.craftbukkit, V1_21_R7",
+        "CraftBukkit, 1.21.11-R0.2-SNAPSHOT, org.bukkit.craftbukkit.v1_21_R7, V1_21_R7",
+        "Paper, 26.3.build.255-stable, org.bukkit.craftbukkit, V26_3",
+        "Spigot, 26.3-R0.1-SNAPSHOT, org.bukkit.craftbukkit, V26_3"
+    })
+    void resolveNmsCompatibility_shouldResolveTheSameReleaseOnBothBackends(
+        String backend,
+        String version,
+        String packageName,
+        ServerCompatibility expected)
     {
-        // setup
-        final SpigotLightkeeperAgentPlugin plugin = allocatePlugin();
-        try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class))
-        {
-            bukkit.when(org.bukkit.Bukkit::getBukkitVersion).thenReturn("1.21.11-R0.2-SNAPSHOT");
-            bukkit.when(org.bukkit.Bukkit::getServer).thenReturn(mock(org.bukkit.Server.class));
+        // setup is supplied by the parameterized case.
 
-            // execute + verify
-            assertThatThrownBy(() -> invokePrivateMethod(plugin, "validateNmsCompatibility"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unexpected CraftBukkit package");
-        }
+        // execute
+        final var release = SpigotLightkeeperAgentPlugin.resolveNmsCompatibility(backend, version, packageName);
+
+        // verify
+        assertThat(release).isEqualTo(expected);
     }
 
-    @Test
-    void validateNmsCompatibility_shouldThrowExceptionForUnsupportedVersion()
-        throws Exception
+    @ParameterizedTest
+    @CsvSource({
+        "Paper, 1.21.11, org.bukkit.other, Unexpected CraftBukkit package",
+        "Spigot, 26.30, org.bukkit.craftbukkit, Unsupported Bukkit version",
+        "Paper, 26.3.build.255-stable, org.bukkit.craftbukkit.v1_21_R7, Unsupported CraftBukkit revision",
+        "Other, 26.3, org.bukkit.craftbukkit, Unsupported Bukkit backend"
+    })
+    void resolveNmsCompatibility_shouldRejectAnUnsupportedRuntime(
+        String backend,
+        String version,
+        String packageName,
+        String expectedMessage)
     {
-        // setup
-        final SpigotLightkeeperAgentPlugin plugin = allocatePlugin();
-        try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class))
-        {
-            bukkit.when(org.bukkit.Bukkit::getBukkitVersion).thenReturn("1.20.6");
-            bukkit.when(org.bukkit.Bukkit::getServer).thenAnswer(invocation -> mock(org.bukkit.Server.class));
+        // setup is supplied by the parameterized case.
 
-            // execute + verify
-            assertThatThrownBy(() -> invokePrivateMethod(plugin, "validateNmsCompatibility"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Unsupported Bukkit version");
-        }
+        // execute
+        final Throwable failure = catchThrowable(
+            () -> SpigotLightkeeperAgentPlugin.resolveNmsCompatibility(backend, version, packageName)
+        );
+
+        // verify
+        assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessageContaining(expectedMessage);
     }
 
     @SuppressWarnings("unchecked")
@@ -211,23 +222,5 @@ class SpigotLightkeeperAgentPluginTest
         final Field field = SpigotLightkeeperAgentPlugin.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         field.set(target, value);
-    }
-
-    private static Object invokePrivateMethod(Object target, String methodName)
-        throws Exception
-    {
-        final Method method = SpigotLightkeeperAgentPlugin.class.getDeclaredMethod(methodName);
-        method.setAccessible(true);
-        try
-        {
-            return method.invoke(target);
-        }
-        catch (java.lang.reflect.InvocationTargetException exception)
-        {
-            final Throwable cause = exception.getCause();
-            if (cause instanceof Exception wrappedException)
-                throw wrappedException;
-            throw exception;
-        }
     }
 }

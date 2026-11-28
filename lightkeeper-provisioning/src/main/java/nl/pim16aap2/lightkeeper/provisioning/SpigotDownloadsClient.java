@@ -1,6 +1,6 @@
 package nl.pim16aap2.lightkeeper.provisioning;
 
-import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
+import nl.pim16aap2.lightkeeper.nms.api.ServerCompatibility;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -23,7 +23,6 @@ import java.util.regex.Pattern;
  */
 public final class SpigotDownloadsClient
 {
-    private static final String LATEST_SUPPORTED = "latest-supported";
     private static final String BUILDTOOLS_IDENTITY_PREFIX = "spigot-buildtools-build-";
     private static final URI DEFAULT_BUILDTOOLS_URI = URI.create(
         "https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar"
@@ -103,7 +102,13 @@ public final class SpigotDownloadsClient
     public SpigotBuildMetadata resolveBuild(String requestedVersion)
         throws ProvisioningException
     {
-        final String resolvedVersion = resolveSupportedMinecraftVersion(requestedVersion);
+        final var selection = ServerVersionSelector.parse(ServerVersionSelector.Backend.SPIGOT, requestedVersion);
+        final String resolvedVersion = selection.release().minecraftVersion();
+        if (requestedVersion.trim().equalsIgnoreCase(ServerCompatibility.LATEST_SUPPORTED))
+        {
+            log.log(System.Logger.Level.INFO,
+                "Resolved Spigot latest-supported version to Minecraft %s.".formatted(resolvedVersion));
+        }
 
         final String buildToolsIdentity = resolveBuildToolsIdentity();
         return new SpigotBuildMetadata(
@@ -190,35 +195,6 @@ public final class SpigotDownloadsClient
             return Optional.empty();
 
         return Optional.of(Long.parseLong(matcher.group("buildNumber")));
-    }
-
-    private String resolveSupportedMinecraftVersion(String requestedVersion)
-        throws ProvisioningException
-    {
-        final String normalizedRequestedVersion = Objects.requireNonNull(
-            requestedVersion,
-            "requestedVersion may not be null."
-        )
-            .trim();
-        if (normalizedRequestedVersion.isEmpty())
-            throw new IllegalArgumentException("requestedVersion may not be blank.");
-
-        if (LATEST_SUPPORTED.equalsIgnoreCase(normalizedRequestedVersion))
-        {
-            log.log(System.Logger.Level.INFO,
-                "Resolved Spigot latest-supported version to Minecraft %s."
-                    .formatted(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION)
-            );
-            return RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION;
-        }
-
-        if (normalizedRequestedVersion.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION))
-            return normalizedRequestedVersion;
-
-        throw new ProvisioningException(
-            "Unsupported Spigot version '%s'. This LightKeeper build supports Minecraft version '%s'."
-                .formatted(normalizedRequestedVersion, RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION)
-        );
     }
 
     private static String validateUserAgent(String userAgent)

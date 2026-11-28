@@ -225,7 +225,7 @@ public abstract class ServerProvider
     }
 
     /**
-     * Creates the default server properties content for an offline-mode integration server.
+     * Creates the default properties for an offline-mode server listening on loopback, with the whitelist disabled.
      *
      * @return The server properties content.
      *
@@ -240,7 +240,11 @@ public abstract class ServerProvider
             query.port=25565
             server-port=25565
             enable-rcon=false
-            """;
+            server-ip=%s
+            white-list=%s
+            """.formatted(
+            TargetServerPropertiesConfigurer.DEFAULT_IP, TargetServerPropertiesConfigurer.DEFAULT_WHITELIST
+        );
     }
 
     /**

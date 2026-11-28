@@ -11,7 +11,6 @@ import java.util.Properties;
 public final class RuntimeProtocol
 {
     private static final String METADATA_RESOURCE = "/nl/pim16aap2/lightkeeper/runtime/lightkeeper-runtime.properties";
-    private static final String SUPPORTED_MINECRAFT_VERSION_KEY = "supportedMinecraftVersion";
 
     /**
      * Runtime protocol version understood by the framework and in-server agent.
@@ -24,14 +23,6 @@ public final class RuntimeProtocol
 
     /** Portable upper bound for the UTF-8 length of Unix domain socket paths. */
     public static final int UNIX_SOCKET_PATH_MAX_BYTES = 100;
-
-    /**
-     * Default Minecraft server version selected by this LightKeeper build.
-     */
-    public static final String SUPPORTED_MINECRAFT_VERSION = loadSupportedMinecraftVersion();
-
-    /** Additional Paper Minecraft version supported by this LightKeeper build. */
-    public static final String PAPER_26_3_MINECRAFT_VERSION = "26.3";
 
     /** Version of the LightKeeper distribution, independent of the consumer project's version. */
     public static final String LIGHTKEEPER_VERSION = loadMetadata("lightkeeperVersion");
@@ -74,11 +65,6 @@ public final class RuntimeProtocol
     {
     }
 
-    private static String loadSupportedMinecraftVersion()
-    {
-        return loadMetadata(SUPPORTED_MINECRAFT_VERSION_KEY);
-    }
-
     private static String loadMetadata(String key)
     {
         final Properties properties = new Properties();
@@ -95,14 +81,14 @@ public final class RuntimeProtocol
                 exception);
         }
 
-        final String supportedMinecraftVersion = properties.getProperty(key, "").trim();
-        if (supportedMinecraftVersion.isEmpty())
+        final String value = properties.getProperty(key, "").trim();
+        if (value.isEmpty())
         {
             throw new IllegalStateException(
                 "Runtime metadata resource '%s' does not define '%s'."
                     .formatted(METADATA_RESOURCE, key)
             );
         }
-        return supportedMinecraftVersion;
+        return value;
     }
 }

@@ -2,9 +2,11 @@ package nl.pim16aap2.lightkeeper.agent.spigot;
 
 import tools.jackson.databind.ObjectMapper;
 import nl.pim16aap2.lightkeeper.nms.api.IBotPlayerNmsAdapter;
-import nl.pim16aap2.lightkeeper.nms.v121r7.BotPlayerNmsAdapterV1_21_R7;
+import nl.pim16aap2.lightkeeper.nms.api.ServerCompatibility;
+import nl.pim16aap2.lightkeeper.nms.common.ReflectiveBotPlayerNmsAdapter;
+import nl.pim16aap2.lightkeeper.nms.v121r7.TeleportAcknowledgementV1_21_R7;
+import nl.pim16aap2.lightkeeper.nms.v263.TeleportAcknowledgementV26_3;
 import nl.pim16aap2.lightkeeper.protocol.AgentProtocolMapper;
-import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jspecify.annotations.Nullable;
@@ -22,13 +24,10 @@ import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.logging.Level;
 
 /**
@@ -42,24 +41,8 @@ public final class SpigotLightkeeperAgentPlugin extends JavaPlugin
 {
     private static final System.Logger LOG = System.getLogger(SpigotLightkeeperAgentPlugin.class.getName());
 
-    /**
-     * Bukkit version prefix this plugin is compiled and validated against.
-     */
-    static final String SUPPORTED_MINECRAFT_VERSION = RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION;
-    /**
-     * Prefix used to extract CraftBukkit package revision identifiers.
-     */
+    /** Prefix used to extract CraftBukkit package revision identifiers. */
     static final String CRAFTBUKKIT_PACKAGE_PREFIX = "org.bukkit.craftbukkit.";
-    /**
-     * Fallback NMS revision when runtime detection is unavailable.
-     */
-    private static final String DEFAULT_NMS_REVISION = "v1_21_R7";
-    /**
-     * Registered NMS adapter providers by CraftBukkit package revision.
-     */
-    private static final Map<String, Supplier<IBotPlayerNmsAdapter>> NMS_ADAPTERS = Map.of(
-        DEFAULT_NMS_REVISION, BotPlayerNmsAdapterV1_21_R7::new
-    );
 
     /**
      * Shared object mapper for request/response serialization.
@@ -124,8 +107,14 @@ public final class SpigotLightkeeperAgentPlugin extends JavaPlugin
             final AgentConfiguration configuration = AgentConfiguration.fromSystemProperties();
             socketPath = configuration.socketPath();
 
-            final String detectedNmsRevision = validateNmsCompatibility();
-            final IBotPlayerNmsAdapter botPlayerNmsAdapter = createBotPlayerNmsAdapter(detectedNmsRevision);
+            final ServerCompatibility release = resolveNmsCompatibility(
+                Bukkit.getName(), Bukkit.getBukkitVersion(), getServer().getClass().getPackageName()
+            );
+            final IBotPlayerNmsAdapter botPlayerNmsAdapter = switch (release)
+            {
+                case V1_21_R7 -> new ReflectiveBotPlayerNmsAdapter(TeleportAcknowledgementV1_21_R7::resolve);
+                case V26_3 -> new ReflectiveBotPlayerNmsAdapter(TeleportAcknowledgementV26_3::resolve);
+            };
 
             final AgentMainThreadExecutor mainThreadExecutor = new AgentMainThreadExecutor(this);
             final AgentSyntheticPlayerStore playerStore = new AgentSyntheticPlayerStore();
@@ -217,79 +206,29 @@ public final class SpigotLightkeeperAgentPlugin extends JavaPlugin
         }
     }
 
-    /**
-     * Validates Bukkit/NMS compatibility with supported adapters.
-     *
-     * @return Detected CraftBukkit revision, or {@code null} when no revision suffix is present.
-     *
-     * @throws IllegalStateException
-     *     When Bukkit version or NMS revision is unsupported.
-     */
-    private @Nullable String validateNmsCompatibility()
+    /** Resolves the adapter release from Bukkit runtime metadata before loading NMS bindings. */
+    static ServerCompatibility resolveNmsCompatibility(String backend, String bukkitVersion, String packageName)
     {
-        final String bukkitVersion = Bukkit.getBukkitVersion();
-        if (!bukkitVersion.equals(SUPPORTED_MINECRAFT_VERSION)
-            && !bukkitVersion.startsWith(SUPPORTED_MINECRAFT_VERSION + "-")
-            && !bukkitVersion.startsWith(RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION + ".build."))
+        if (!"Paper".equals(backend) && !"Spigot".equals(backend) && !"CraftBukkit".equals(backend))
         {
             throw new IllegalStateException(
-                "Unsupported Bukkit version '%s'. Supported Minecraft versions: %s and Paper %s."
-                    .formatted(bukkitVersion, SUPPORTED_MINECRAFT_VERSION, RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION)
+                "Unsupported Bukkit backend '%s'. Supported backends: Paper and Spigot.".formatted(backend)
             );
         }
 
-        final String detectedNmsRevision = extractCraftBukkitRevision(
-            Bukkit.getServer().getClass().getPackageName()
-        );
-        if (detectedNmsRevision != null && !NMS_ADAPTERS.containsKey(detectedNmsRevision))
+        final ServerCompatibility release = ServerCompatibility.findBukkitRelease(bukkitVersion)
+            .orElseThrow(() -> new IllegalStateException(
+                "Unsupported Bukkit version '%s'. Supported Minecraft versions: %s."
+                    .formatted(bukkitVersion, ServerCompatibility.supportedVersions())
+            ));
+        final String revision = extractCraftBukkitRevision(packageName);
+        if (!release.acceptsCraftBukkitRevision(revision))
         {
             throw new IllegalStateException(
-                "Unsupported server NMS revision '%s'. Supported revisions: %s (Bukkit version: %s)."
-                    .formatted(detectedNmsRevision, supportedNmsRevisions(), bukkitVersion)
+                "Unsupported CraftBukkit revision '%s' for %s %s.".formatted(revision, backend, bukkitVersion)
             );
         }
-        return detectedNmsRevision;
-    }
-
-    /**
-     * Creates the NMS adapter matching the detected or fallback revision.
-     *
-     * @param detectedNmsRevision
-     *     Detected CraftBukkit package revision, or {@code null} if unavailable.
-     * @return Initialized NMS adapter.
-     */
-    private IBotPlayerNmsAdapter createBotPlayerNmsAdapter(@Nullable String detectedNmsRevision)
-    {
-        if (detectedNmsRevision == null)
-        {
-            getLogger().warning(
-                "CraftBukkit revision could not be detected. Defaulting to %s adapter."
-                    .formatted(DEFAULT_NMS_REVISION)
-            );
-        }
-
-        final String resolvedRevision = detectedNmsRevision == null ? DEFAULT_NMS_REVISION : detectedNmsRevision;
-        final Supplier<IBotPlayerNmsAdapter> adapterSupplier = NMS_ADAPTERS.get(resolvedRevision);
-        if (adapterSupplier == null)
-        {
-            throw new IllegalStateException(
-                "No NMS adapter registered for revision '%s'. Supported revisions: %s."
-                    .formatted(resolvedRevision, supportedNmsRevisions())
-            );
-        }
-        return adapterSupplier.get();
-    }
-
-    /**
-     * Returns a sorted, comma-separated list of registered NMS revisions.
-     *
-     * @return Human-readable revision list.
-     */
-    private static String supportedNmsRevisions()
-    {
-        return NMS_ADAPTERS.keySet().stream()
-            .sorted()
-            .collect(Collectors.joining(", "));
+        return release;
     }
 
     /**

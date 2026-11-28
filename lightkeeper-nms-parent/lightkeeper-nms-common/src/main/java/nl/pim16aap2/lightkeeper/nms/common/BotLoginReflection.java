@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import nl.pim16aap2.lightkeeper.nms.api.BotJoinPhase;
 import org.bukkit.Bukkit;
@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Resolves the reflective Paper and Spigot login surface used by {@link BotLoginPipelineDriver}
@@ -141,8 +142,8 @@ final class BotLoginReflection
     private final Constructor<?> selectKnownPacksConstructor;
     private final Constructor<?> keepAlivePacketConstructor;
     private final Constructor<?> pongPacketConstructor;
-    private final Constructor<?> acceptTeleportationConstructor;
-    private final @Nullable TeleportPosition teleportPosition;
+    /** Creates the acknowledgement handler for each session. */
+    private final Supplier<TeleportAcknowledgement> teleportAcknowledgements;
     private final Constructor<?> clientInformationPacketConstructor;
     private final Class<?> clientInformationClass;
     private final Method clientInformationCreateDefaultMethod;
@@ -169,7 +170,7 @@ final class BotLoginReflection
 
     private final Map<AccessorKey, Method> accessorCache = new ConcurrentHashMap<>();
 
-    BotLoginReflection()
+    BotLoginReflection(TeleportAcknowledgement.Resolver teleportResolver)
     {
         try
         {
@@ -192,8 +193,8 @@ final class BotLoginReflection
             final Class<?> packetListenerClass =
                 NmsReflectionUtils.resolveClass("net.minecraft.network.PacketListener", serverClassLoader);
 
-            // Ordinal fallbacks record the 1.21.11 declaration orders, verified against both jars (javap on
-            // Paper; runtime probe on Spigot, whose fields are obfuscated but whose Enum.name() is preserved):
+            // The supported releases have the same declaration order on Paper and Spigot.
+            // Spigot 1.21.11 obfuscates the fields but preserves Enum.name():
             // PacketFlow: SERVERBOUND=0, CLIENTBOUND=1.
             // ConnectionProtocol: HANDSHAKING=0, PLAY=1, STATUS=2, LOGIN=3, CONFIGURATION=4.
             clientboundFlow = NmsReflectionUtils.resolveEnumConstant(packetFlowClass, "CLIENTBOUND", 1);
@@ -310,25 +311,9 @@ final class BotLoginReflection
                 "net.minecraft.network.protocol.common.ServerboundKeepAlivePacket").getConstructor(long.class);
             pongPacketConstructor = resolveFirst(
                 "net.minecraft.network.protocol.common.ServerboundPongPacket").getConstructor(int.class);
-            final Class<?> acceptTeleportationClass = resolveFirst(
-                "net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket",
-                "net.minecraft.network.protocol.game.PacketPlayInTeleportAccept");
-            Constructor<?> teleportConstructor;
-            TeleportPosition positionFields = null;
-            try
-            {
-                teleportConstructor = acceptTeleportationClass.getConstructor(int.class);
-            }
-            catch (NoSuchMethodException exception)
-            {
-                // Paper 26.3 combines teleport acknowledgement and the client's resulting position in one packet.
-                teleportConstructor = acceptTeleportationClass.getConstructor(
-                    int.class, double.class, double.class, double.class, float.class, float.class
-                );
-                positionFields = TeleportPosition.resolve(serverClassLoader);
-            }
-            acceptTeleportationConstructor = teleportConstructor;
-            teleportPosition = positionFields;
+            teleportAcknowledgements = teleportResolver.resolve(
+                serverClassLoader, findNoArgAccessor(playerPositionClass, int.class)
+            );
 
             clientInformationClass = NmsReflectionUtils.resolveClass(
                 "net.minecraft.server.level.ClientInformation", serverClassLoader);
@@ -366,7 +351,7 @@ final class BotLoginReflection
         catch (Exception exception)
         {
             throw new IllegalStateException(
-                "Failed to initialize the v1_21_R7 full-login driver reflection surface. Cause: %s: %s"
+                "Failed to initialize the full-login driver reflection surface. Cause: %s: %s"
                     .formatted(exception.getClass().getName(), exception.getMessage()),
                 exception);
         }
@@ -633,76 +618,17 @@ final class BotLoginReflection
         sendMethod.invoke(connection, pongPacketConstructor.newInstance(id));
     }
 
-    /**
-     * Acknowledges a teleport and returns the resulting client position when the protocol requires it.
-     */
-    @Nullable Object acceptTeleport(Object connection, Object packet, @Nullable Object previousPosition)
-        throws ReflectiveOperationException
+    /** Creates a teleport acknowledgement handler for one login session. */
+    TeleportAcknowledgement newTeleportAcknowledgement()
     {
-        final int id = ((Number) readNoArg(packet, int.class)).intValue();
-        if (teleportPosition == null)
-        {
-            sendMethod.invoke(connection, acceptTeleportationConstructor.newInstance(id));
-            return null;
-        }
-
-        final Object updatedPosition = teleportPosition.calculateAbsolute().invoke(
-            null,
-            previousPosition == null ? teleportPosition.origin() : previousPosition,
-            teleportPosition.change().invoke(packet),
-            teleportPosition.relatives().invoke(packet)
-        );
-        final Object coordinates = teleportPosition.coordinates().invoke(updatedPosition);
-        final Object acknowledgement = acceptTeleportationConstructor.newInstance(
-            id,
-            teleportPosition.x().invoke(coordinates),
-            teleportPosition.y().invoke(coordinates),
-            teleportPosition.z().invoke(coordinates),
-            teleportPosition.yRot().invoke(updatedPosition),
-            teleportPosition.xRot().invoke(updatedPosition)
-        );
-        sendMethod.invoke(connection, acknowledgement);
-        return updatedPosition;
+        return teleportAcknowledgements.get();
     }
 
-    /**
-     * Reflection handles for Paper 26.3's position-bearing teleport acknowledgement.
-     */
-    private record TeleportPosition(
-        Method change,
-        Method relatives,
-        Method calculateAbsolute,
-        Method coordinates,
-        Method x,
-        Method y,
-        Method z,
-        Method yRot,
-        Method xRot,
-        Object origin
-    )
+    /** Sends an acknowledgement built by the release-specific handler. */
+    void acceptTeleport(Object connection, Object acknowledgement)
+        throws ReflectiveOperationException
     {
-        private static TeleportPosition resolve(ClassLoader loader)
-            throws ReflectiveOperationException
-        {
-            final Class<?> positionPacket = NmsReflectionUtils.resolveClass(
-                "net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket", loader);
-            final Class<?> change = NmsReflectionUtils.resolveClass(
-                "net.minecraft.world.entity.PositionMoveRotation", loader);
-            final Class<?> vector = NmsReflectionUtils.resolveClass("net.minecraft.world.phys.Vec3", loader);
-            final Object zero = vector.getField("ZERO").get(null);
-            return new TeleportPosition(
-                positionPacket.getMethod("change"),
-                positionPacket.getMethod("relatives"),
-                change.getMethod("calculateAbsolute", change, change, java.util.Set.class),
-                change.getMethod("position"),
-                vector.getMethod("x"),
-                vector.getMethod("y"),
-                vector.getMethod("z"),
-                change.getMethod("yRot"),
-                change.getMethod("xRot"),
-                change.getConstructor(vector, vector, float.class, float.class).newInstance(zero, zero, 0F, 0F)
-            );
-        }
+        sendMethod.invoke(connection, acknowledgement);
     }
 
     /**

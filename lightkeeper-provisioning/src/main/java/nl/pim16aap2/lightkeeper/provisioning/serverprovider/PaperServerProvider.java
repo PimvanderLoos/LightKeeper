@@ -7,7 +7,6 @@ import nl.pim16aap2.lightkeeper.provisioning.ServerSpecification;
 import nl.pim16aap2.lightkeeper.provisioning.serverprocess.MinecraftServerProcess;
 import nl.pim16aap2.lightkeeper.provisioning.serverprocess.PaperServerProcess;
 import nl.pim16aap2.lightkeeper.provisioning.util.HashUtil;
-import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 
 import java.nio.file.Path;
 
@@ -51,18 +50,6 @@ public class PaperServerProvider extends ServerProvider
                     .formatted(paperBuildMetadata.sha256(), actualHash)
             );
         }
-    }
-
-    @Override
-    protected String createDefaultServerProperties()
-    {
-        final String defaults = super.createDefaultServerProperties();
-        if (!paperBuildMetadata.minecraftVersion().equals(RuntimeProtocol.PAPER_26_3_MINECRAFT_VERSION))
-        {
-            return defaults;
-        }
-        // Paper 26.3 enables the whitelist by default. Allow offline bots only on the local test listener.
-        return defaults + "server-ip=127.0.0.1\nwhite-list=false\n";
     }
 
     @Override
