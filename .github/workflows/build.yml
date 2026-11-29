@@ -74,13 +74,14 @@ jobs:
             -Dgoal=helpmojo
 
       - name: Verify Minecraft 26.3 on Paper and Spigot
+        env:
+          JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv6Addresses=true"
         run: |
           mvn --batch-mode --show-version --no-transfer-progress \
             -pl lightkeeper-integration-tests \
             "-Dlightkeeper.javaExecutablePath=$JAVA_HOME_25_X64/bin/java" \
             -Dlightkeeper.integration.server-version=26.3 \
             -Dlightkeeper.integration.paper.server-version=26.3-255 \
-            -Dlightkeeper.integration.extraJvmArgs=-Djava.net.preferIPv6Addresses=true \
             '-Dit.test=LightkeeperFullLoginIT,LightkeeperFullLoginSessionIT#fullLogin_shouldAck*,LightkeeperAgentDisableIT' \
             verify
 
