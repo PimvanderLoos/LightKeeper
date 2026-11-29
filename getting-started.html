@@ -120,7 +120,9 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
             configuration for either Paper or Spigot. Paper selects the latest stable build. Set
             <code>&lt;serverVersion&gt;26.3-255&lt;/serverVersion&gt;</code> to pin Paper build 255.</p>
         <p>Generated offline test servers listen on <code>127.0.0.1</code> with the whitelist disabled.
-            Configuration overlays apply after these defaults.</p>
+            Configuration overlays apply after these defaults. Isolated test sessions preserve the overlay's
+            listener address and whitelist while assigning their own ports. Full-login bots connect over IPv4
+            loopback even when the JVM prefers IPv6.</p>
     </section>
 
     <section class="panel">
