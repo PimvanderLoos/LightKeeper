@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/c0cb687b5820aed61bd475f80e684c11c755be28">c0cb687b5820</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/a015cb6c8e06846e2d4c833383e5b9351a62a12c">a015cb6c8e06</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -126,7 +126,7 @@ loadScripts(document, 'script');</script>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="PaperBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">PaperBuildMetadata</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Resolves a stable Paper build for a requested version or the <code>latest-supported</code> alias.</div>
+<div class="block">Resolves a stable Paper build for the requested Minecraft version.</div>
 </div>
 </div>
 </div>
@@ -171,14 +171,15 @@ loadScripts(document, 'script');</script>
 <h3>resolveBuild</h3>
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="PaperBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">PaperBuildMetadata</a></span>&nbsp;<span class="element-name">resolveBuild</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</span>
                                 throws <span class="exceptions"><a href="ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></span></div>
-<div class="block">Resolves a stable Paper build for a requested version or the <code>latest-supported</code> alias.</div>
+<div class="block">Resolves a stable Paper build for the requested Minecraft version.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
-<dd><code>requestedVersion</code> - Requested Minecraft/Paper version or <code>latest-supported</code>.</dd>
+<dd><code>requestedVersion</code> - A Minecraft version, an exact version and build (for example <code>26.3-255</code>), or
+     <code>latest-supported</code> to use the default Minecraft version.</dd>
 <dt>Returns:</dt>
 <dd>Resolved Paper build metadata.</dd>
 <dt>Throws:</dt>
-<dd><code><a href="ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - When metadata resolution fails.</dd>
+<dd><code><a href="ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - When the requested version or build is unsupported or metadata resolution fails.</dd>
 </dl>
 </section>
 </li>

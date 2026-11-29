@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/c0cb687b5820aed61bd475f80e684c11c755be28">c0cb687b5820</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/a015cb6c8e06846e2d4c833383e5b9351a62a12c">a015cb6c8e06</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -90,19 +90,25 @@ loadScripts(document, 'script');</script>
 <div class="col-last even-row-color">
 <div class="block">Opens the embedded agent jar stream from the shared provisioning classpath.</div>
 </div>
-<div class="col-first odd-row-color"><code><a href="../PaperBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">PaperBuildMetadata</a></code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">PaperDownloadsClient.</span><code><a href="../PaperDownloadsClient.html#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
+<div class="col-first odd-row-color"><code>static <a href="../ServerVersionSelector.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ServerVersionSelector</a></code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">ServerVersionSelector.</span><code><a href="../ServerVersionSelector.html#parse(nl.pim16aap2.lightkeeper.provisioning.ServerVersionSelector.Backend,java.lang.String)" class="member-name-link">parse</a><wbr>(<a href="../ServerVersionSelector.Backend.html" title="enum class in nl.pim16aap2.lightkeeper.provisioning">ServerVersionSelector.Backend</a>&nbsp;backend,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
 <div class="col-last odd-row-color">
-<div class="block">Resolves a stable Paper build for a requested version or the <code>latest-supported</code> alias.</div>
+<div class="block">Resolves a supported release selector for a backend.</div>
 </div>
-<div class="col-first even-row-color"><code><a href="../SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></code></div>
-<div class="col-second even-row-color"><span class="type-name-label">SpigotDownloadsClient.</span><code><a href="../SpigotDownloadsClient.html#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
+<div class="col-first even-row-color"><code><a href="../PaperBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">PaperBuildMetadata</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">PaperDownloadsClient.</span><code><a href="../PaperDownloadsClient.html#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
 <div class="col-last even-row-color">
+<div class="block">Resolves a stable Paper build for the requested Minecraft version.</div>
+</div>
+<div class="col-first odd-row-color"><code><a href="../SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">SpigotDownloadsClient.</span><code><a href="../SpigotDownloadsClient.html#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
+<div class="col-last odd-row-color">
 <div class="block">Resolves the Spigot build metadata for a requested version.</div>
 </div>
-<div class="col-first odd-row-color"><code><a href="../ModrinthPluginMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ModrinthPluginMetadata</a></code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">ModrinthDownloadsClient.</span><code><a href="../ModrinthDownloadsClient.html#resolvePluginFile(nl.pim16aap2.lightkeeper.provisioning.assets.PluginArtifactSpec)" class="member-name-link">resolvePluginFile</a><wbr>(<a href="../assets/PluginArtifactSpec.html" title="class in nl.pim16aap2.lightkeeper.provisioning.assets">PluginArtifactSpec</a>&nbsp;spec)</code></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><code><a href="../ModrinthPluginMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ModrinthPluginMetadata</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">ModrinthDownloadsClient.</span><code><a href="../ModrinthDownloadsClient.html#resolvePluginFile(nl.pim16aap2.lightkeeper.provisioning.assets.PluginArtifactSpec)" class="member-name-link">resolvePluginFile</a><wbr>(<a href="../assets/PluginArtifactSpec.html" title="class in nl.pim16aap2.lightkeeper.provisioning.assets">PluginArtifactSpec</a>&nbsp;spec)</code></div>
+<div class="col-last even-row-color">
 <div class="block">Resolves an exact Modrinth version and selects one jar file compatible with the configured loader.</div>
 </div>
 </div>
@@ -196,7 +202,7 @@ loadScripts(document, 'script');</script>
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;targetServerPropertiesFile,
  int&nbsp;port)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Rewrites <code>server-port</code> and <code>query.port</code> in the target server properties file.</div>
+<div class="block">Updates only the runtime ports, preserving configuration from the prepared snapshot.</div>
 </div>
 </div>
 </section>
