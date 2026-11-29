@@ -1,6 +1,7 @@
 package nl.pim16aap2.lightkeeper.agent.spigot;
 
 import nl.pim16aap2.lightkeeper.nms.api.BotLoginRequest;
+import nl.pim16aap2.lightkeeper.nms.api.IBotLoginConnection;
 import nl.pim16aap2.lightkeeper.nms.api.IBotLoginOutcome;
 import nl.pim16aap2.lightkeeper.nms.api.IBotPlayerNmsAdapter;
 import nl.pim16aap2.lightkeeper.protocol.AgentErrorCode;
@@ -40,11 +41,11 @@ import org.jspecify.annotations.Nullable;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 
@@ -56,6 +57,9 @@ import java.util.logging.Level;
  */
 final class AgentPlayerActions
 {
+    /** Reason sent to full-login bots when LightKeeper closes their connection. */
+    private static final String BOT_REMOVAL_REASON = "LightKeeper bot removed.";
+
     /**
      * Owning plugin used for logging and permission attachment scope.
      */
@@ -72,11 +76,9 @@ final class AgentPlayerActions
      * NMS-backed synthetic player implementation.
      */
     private final IBotPlayerNmsAdapter botPlayerNmsAdapter;
-    /**
-     * UUIDs of synthetic players that joined through the FULL_LOGIN pipeline and therefore own a real TCP
-     * connection; their removal must run the real disconnect flow instead of the legacy player-list removal.
-     */
-    private final Set<UUID> fullLoginPlayerIds = ConcurrentHashMap.newKeySet();
+    /** Prevents queued login work from transferring ownership after shutdown begins. */
+    private volatile boolean stopping;
+
     /**
      * The server's {@link CommandMap}, resolved lazily and cached on first tab-complete.
      *
@@ -154,6 +156,7 @@ final class AgentPlayerActions
 
         final Player player = mainThreadExecutor.callOnMainThread(() ->
         {
+            requireAcceptingPlayers();
             final World world = Bukkit.getWorld(worldName);
             if (world == null)
                 throw new IllegalArgumentException("World '%s' does not exist.".formatted(worldName));
@@ -230,19 +233,23 @@ final class AgentPlayerActions
 
         final CountDownLatch joinLatch = new CountDownLatch(1);
         final AtomicReference<Player> joinedPlayer = new AtomicReference<>();
-        final AtomicReference<UUID> preRegisteredPlayerId = new AtomicReference<>();
+        final AtomicReference<Player> preRegisteredPlayer = new AtomicReference<>();
         final Listener listener = new Listener()
         {
         };
         final EventExecutor executor = (ignoredListener, event) ->
         {
+            if (stopping)
+            {
+                return;
+            }
             if (event instanceof PlayerLoginEvent loginEvent && loginEvent.getPlayer().getName().equals(name)
                 && loginEvent.getResult() == PlayerLoginEvent.Result.ALLOWED)
             {
                 final Player player = loginEvent.getPlayer();
                 player.setInvulnerable(command.invulnerable());
-                playerStore.registerSyntheticPlayer(player.getUniqueId(), player);
-                preRegisteredPlayerId.set(player.getUniqueId());
+                playerStore.registerJoiningPlayer(player.getUniqueId(), player);
+                preRegisteredPlayer.set(player);
             }
             else if (event instanceof PlayerJoinEvent joinEvent && joinEvent.getPlayer().getName().equals(name))
             {
@@ -255,6 +262,7 @@ final class AgentPlayerActions
         };
         mainThreadExecutor.callOnMainThread(() ->
         {
+            requireAcceptingPlayers();
             // Fail fast on an unknown world before opening any connection.
             if (Bukkit.getWorld(command.worldName()) == null)
                 throw new IllegalArgumentException("World '%s' does not exist.".formatted(command.worldName()));
@@ -267,8 +275,10 @@ final class AgentPlayerActions
 
         Exception primaryFailure = null;
         boolean creationCompleted = false;
+        IBotLoginConnection connection = null;
         try
         {
+            requireAcceptingPlayers();
             final int port = Bukkit.getServer().getPort();
             final IBotLoginOutcome outcome = botPlayerNmsAdapter.loginDriver().login(
                 new BotLoginRequest(name, port, locale, Duration.ofSeconds(timeoutSeconds)));
@@ -283,10 +293,11 @@ final class AgentPlayerActions
                     "Bot '%s' did not complete the login pipeline within %d seconds (stalled in the %s phase)."
                         .formatted(name, timeoutSeconds, timedOut.phase()));
 
+            connection = ((IBotLoginOutcome.Joined) outcome).connection();
             awaitJoinEvent(joinLatch, deadlineNanos, name, timeoutSeconds);
 
             final Player player = Objects.requireNonNull(joinedPlayer.get(), "joined player");
-            registerJoinedPlayer(player, command);
+            registerJoinedPlayer(player, command, connection);
             creationCompleted = true;
 
             plugin.getLogger().info(
@@ -302,9 +313,15 @@ final class AgentPlayerActions
         {
             if (!creationCompleted)
             {
-                final UUID preRegisteredId = preRegisteredPlayerId.get();
-                if (preRegisteredId != null)
-                    playerStore.removeSyntheticPlayer(preRegisteredId);
+                final Player registered = preRegisteredPlayer.get();
+                if (connection != null)
+                {
+                    closeFullLoginConnection(name, registered, connection);
+                }
+                else if (registered != null)
+                {
+                    playerStore.removeSyntheticPlayer(registered.getUniqueId(), registered);
+                }
             }
             unregisterJoinListener(listener, deadlineNanos, primaryFailure);
         }
@@ -400,10 +417,13 @@ final class AgentPlayerActions
      * @param command
      *     The originating create-player command carrying world, coordinates, health, and permissions.
      *
+     * @param connection
+     *     The client transport to transfer to the bot registration.
+     *
      * @throws Exception
      *     Propagates main-thread execution failures.
      */
-    private void registerJoinedPlayer(Player player, CreatePlayer.Command command)
+    private void registerJoinedPlayer(Player player, CreatePlayer.Command command, IBotLoginConnection connection)
         throws Exception
     {
         final UUID uuid = player.getUniqueId();
@@ -411,6 +431,7 @@ final class AgentPlayerActions
         final String permissionsCsv = command.permissionsCsv();
         mainThreadExecutor.callOnMainThread(() ->
         {
+            requireAcceptingPlayers();
             final World world = Bukkit.getWorld(command.worldName());
             if (world == null)
                 throw new IllegalArgumentException("World '%s' does not exist.".formatted(command.worldName()));
@@ -425,11 +446,11 @@ final class AgentPlayerActions
                     "Full-login player '%s' (%s) changed between login and join events."
                         .formatted(player.getName(), uuid));
             player.setInvulnerable(command.invulnerable());
-            fullLoginPlayerIds.add(uuid);
             if (health != null)
                 player.setHealth(Math.min(player.getMaxHealth(), health));
             if (permissionsCsv != null && !permissionsCsv.isBlank())
                 playerStore.setPermissions(plugin, uuid, player, permissionsCsv);
+            playerStore.attachLoginConnection(uuid, player, connection);
             return Boolean.TRUE;
         });
     }
@@ -448,61 +469,101 @@ final class AgentPlayerActions
         throws Exception
     {
         final UUID uuid = command.uuid();
-        mainThreadExecutor.callOnMainThread(() ->
+        final var disconnect = new CompletableFuture<Boolean>();
+        final Player player = playerStore.beginRemoval(uuid, disconnect);
+        final long timeoutSeconds = mainThreadExecutor.syncOperationTimeoutSeconds();
+        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+        try
         {
-            final Player player = playerStore.getRequiredPlayer(uuid);
-            removeRegisteredPlayer(uuid, player);
-            plugin.getLogger().info(
-                "LK_AGENT: Removed synthetic player '%s' (%s)."
-                    .formatted(player.getName(), player.getUniqueId())
-            );
-            return Boolean.TRUE;
-        });
+            final boolean fullLogin = mainThreadExecutor.callOnMainThread(() ->
+            {
+                playerStore.requireCurrentRemoval(uuid, disconnect);
+                if (playerStore.isFullLogin(uuid))
+                {
+                    // Kick through the real connection so the server owns player-list removal.
+                    if (player.isOnline())
+                    {
+                        playerStore.observeRemovalKick(uuid, disconnect, () -> player.kickPlayer(BOT_REMOVAL_REASON));
+                    }
+                    if (!player.isOnline())
+                    {
+                        disconnect.complete(true);
+                    }
+                    return true;
+                }
+                removeLegacyPlayer(uuid, player);
+                return false;
+            });
+            if (fullLogin)
+            {
+                awaitDisconnect(disconnect, player, uuid, deadlineNanos);
+                final long remainingSeconds = TimeUnit.NANOSECONDS.toSeconds(deadlineNanos - System.nanoTime());
+                mainThreadExecutor.callOnMainThread(() ->
+                {
+                    playerStore.requireCurrentRemoval(uuid, disconnect);
+                    finishFullLoginRemoval(uuid, player);
+                    return Boolean.TRUE;
+                }, Math.max(1L, remainingSeconds));
+            }
+        }
+        finally
+        {
+            playerStore.endRemoval(uuid, disconnect);
+        }
 
+        plugin.getLogger().info("LK_AGENT: Removed synthetic player '%s' (%s).".formatted(player.getName(), uuid));
         return new RemovePlayer.Response();
     }
 
-    /**
-     * Removes a registered synthetic player through the path matching how it joined (main thread only).
-     *
-     * <p>A {@code FULL_LOGIN} bot owns a real TCP connection, so it must leave through the real disconnect
-     * flow ({@code Player#kickPlayer}): the play-phase disconnect packet reaches the login driver, the channel
-     * closes, and {@code PlayerQuitEvent} fires on the regular quit path. Removing such a bot through the
-     * legacy player-list removal would leave its connection open — the server times it out ~30 seconds later
-     * and runs the removal a second time, which crashes Paper ({@code EntityScheduler}: "Already retired").
-     * Legacy-spawn bots have no real connection and keep the reflective removal path.
-     *
-     * <p>{@code PlayerKickEvent} is cancellable on both distros, so a vetoing plugin would silently turn the
-     * kick into a no-op while the agent reports success — a permanent ghost bot whose driver keeps answering
-     * keep-alives. The disconnect completes synchronously inside {@code kickPlayer} on both jars, so the
-     * {@code isOnline()} probe below reliably reflects the outcome; a vetoed kick fails loud BEFORE any agent
-     * state is mutated, keeping the removal cleanly retryable.
-     *
-     * @param uuid
-     *     UUID of the player to remove.
-     * @param player
-     *     The registered player instance.
-     * @throws AgentProtocolException
-     *     If a plugin cancelled the {@code PlayerKickEvent} of a full-login bot's removal.
-     */
-    private void removeRegisteredPlayer(UUID uuid, Player player)
+    private static void awaitDisconnect(
+        CompletableFuture<Boolean> disconnect,
+        Player player,
+        UUID uuid,
+        long deadlineNanos)
+        throws Exception
     {
-        if (fullLoginPlayerIds.contains(uuid))
+        try
         {
-            player.kickPlayer("LightKeeper bot removed.");
-            if (player.isOnline())
+            // Quit may be delivered on a later tick. Keep the main thread free to process it.
+            if (!disconnect.isDone() && Bukkit.isPrimaryThread())
+            {
+                throw new IllegalStateException("Cannot await the bot disconnect on the Bukkit main thread.");
+            }
+            if (!disconnect.get(deadlineNanos - System.nanoTime(), TimeUnit.NANOSECONDS))
+            {
                 throw new AgentProtocolException(
                     AgentErrorCode.REQUEST_FAILED,
-                    ("PlayerKickEvent was cancelled by a plugin: full-login bot '%s' (%s) is still online and "
-                        + "was NOT removed.").formatted(player.getName(), uuid));
-            fullLoginPlayerIds.remove(uuid);
-            playerStore.removePermissionAttachment(uuid, player);
+                    "PlayerKickEvent was cancelled by a plugin: full-login bot '%s' (%s) is still online."
+                        .formatted(player.getName(), uuid)
+                );
+            }
         }
-        else
+        catch (TimeoutException exception)
         {
-            playerStore.removePermissionAttachment(uuid, player);
-            botPlayerNmsAdapter.removePlayer(player);
+            throw new AgentProtocolException(
+                AgentErrorCode.TIMEOUT,
+                "Full-login bot '%s' (%s) did not disconnect within the removal deadline."
+                    .formatted(player.getName(), uuid),
+                exception
+            );
         }
+        catch (InterruptedException exception)
+        {
+            Thread.currentThread().interrupt();
+            throw new AgentProtocolException(AgentErrorCode.INTERRUPTED, "Interrupted while removing bot.", exception);
+        }
+    }
+
+    private void finishFullLoginRemoval(UUID uuid, Player player)
+    {
+        playerStore.removePermissionAttachment(uuid, player);
+        playerStore.removeSyntheticPlayer(uuid);
+    }
+
+    private void removeLegacyPlayer(UUID uuid, Player player)
+    {
+        playerStore.removePermissionAttachment(uuid, player);
+        botPlayerNmsAdapter.removePlayer(player);
         playerStore.removeSyntheticPlayer(uuid);
     }
 
@@ -807,6 +868,35 @@ final class AgentPlayerActions
         return new PlayerChat.Response();
     }
 
+    private void requireAcceptingPlayers()
+    {
+        if (stopping)
+        {
+            throw new IllegalStateException("LightKeeper is shutting down.");
+        }
+    }
+
+    private void closeFullLoginConnection(String name, @Nullable Player player, IBotLoginConnection connection)
+    {
+        final UUID uuid = player == null ? null : player.getUniqueId();
+        final String description = uuid == null ? name : "%s (%s)".formatted(name, uuid);
+        final var closed = connection.close().toCompletableFuture();
+        final var cleanup = closed.thenRun(() ->
+        {
+            if (uuid != null && player != null)
+            {
+                // The server handles Bukkit permissions and player-list teardown after the TCP close.
+                playerStore.removeSyntheticPlayer(uuid, player);
+            }
+        });
+        cleanup.copy().orTimeout(mainThreadExecutor.syncOperationTimeoutSeconds(), TimeUnit.SECONDS)
+            .exceptionally(failure ->
+            {
+                plugin.getLogger().log(Level.WARNING, "Failed to close full-login bot " + description, failure);
+                return null;
+            });
+    }
+
     /**
      * Best-effort shutdown cleanup for all registered synthetic players.
      *
@@ -814,12 +904,25 @@ final class AgentPlayerActions
      */
     void cleanupSyntheticPlayers()
     {
+        stopping = true;
         for (final UUID uuid : playerStore.syntheticPlayerIds())
         {
             try
             {
                 final Player player = playerStore.getRequiredPlayer(uuid);
-                removeRegisteredPlayer(uuid, player);
+                if (playerStore.isFullLogin(uuid))
+                {
+                    final IBotLoginConnection connection = playerStore.getLoginConnection(uuid);
+                    if (connection != null)
+                    {
+                        closeFullLoginConnection(player.getName(), player, connection);
+                    }
+                    // An in-flight login still owns the transport and closes it on cancellation or rollback.
+                }
+                else
+                {
+                    removeLegacyPlayer(uuid, player);
+                }
             }
             catch (Exception exception)
             {

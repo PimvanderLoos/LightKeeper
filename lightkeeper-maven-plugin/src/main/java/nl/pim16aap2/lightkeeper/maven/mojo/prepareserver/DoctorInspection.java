@@ -1,12 +1,14 @@
 package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
 import nl.pim16aap2.lightkeeper.maven.mojo.lockbuild.BuildGuardCoverage;
+import nl.pim16aap2.lightkeeper.nms.api.ServerCompatibility;
+import nl.pim16aap2.lightkeeper.provisioning.ProvisioningException;
+import nl.pim16aap2.lightkeeper.provisioning.ServerVersionSelector;
 import nl.pim16aap2.lightkeeper.provisioning.assets.PluginDescriptorValidator;
 import nl.pim16aap2.lightkeeper.provisioning.assets.ResolvedPluginArtifact;
 import nl.pim16aap2.lightkeeper.runtime.GeneratedMetadata;
 import nl.pim16aap2.lightkeeper.runtime.ModulePlanPaths;
 import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
-import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 import nl.pim16aap2.lightkeeper.runtime.TestModuleAnchor;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.apache.maven.execution.MavenSession;
@@ -36,7 +38,6 @@ import static nl.pim16aap2.lightkeeper.maven.mojo.prepareserver.DoctorFinding.Le
 final class DoctorInspection
 {
     /** Feature version required by the currently supported Minecraft server runtime. */
-    private static final int MINIMUM_JAVA_FEATURE = 21;
     /** Both modern release values and legacy 1.8 release values can be diagnosed without executing them. */
     private static final Pattern JAVA_FEATURE = Pattern.compile("^(?:1\\.)?(\\d+)");
     /** Effective selected test module. */
@@ -137,15 +138,23 @@ final class DoctorInspection
             }
             final String version = value(configuration, "serverVersion", "lightkeeper.serverVersion",
                 PrepareServerConfigurationValidator.DEFAULT_SERVER_VERSION);
-            final boolean supported = version.equals(PrepareServerConfigurationValidator.DEFAULT_SERVER_VERSION) ||
-                version.equals(RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION);
-            add(supported ? OK : WARN, "Server " + execution.getId(), type + "; requested version " + version
-                + "; this agent supports " + RuntimeProtocol.SUPPORTED_MINECRAFT_VERSION,
-                supported ? "" : "Use latest-supported unless deliberately investigating a different runtime; "
-                    + "the LightKeeper infrastructure must remain compatible.");
+            ServerCompatibility release = ServerCompatibility.defaultRelease();
+            try
+            {
+                release = ServerVersionSelector.parse(
+                    ServerVersionSelector.Backend.valueOf(type.toUpperCase(Locale.ROOT)), version
+                ).release();
+                add(OK, "Server " + execution.getId(), type + "; requested version " + version
+                    + "; this agent supports " + ServerCompatibility.supportedVersions(), "");
+            }
+            catch (ProvisioningException exception)
+            {
+                add(WARN, "Server " + execution.getId(), message(exception),
+                    "Use a supported release or " + ServerCompatibility.LATEST_SUPPORTED + ".");
+            }
             final String java = value(configuration, "javaExecutablePath", "lightkeeper.javaExecutablePath",
                 "${java.home}/bin/java");
-            inspectJava(java);
+            inspectJava(java, release.minimumJavaFeature());
             inspectTarget(configuration);
         }
         catch (IllegalArgumentException | MojoExecutionException exception)
@@ -281,7 +290,7 @@ final class DoctorInspection
         return value instanceof Xpp3Dom configuration ? new Xpp3Dom(configuration) : new Xpp3Dom("configuration");
     }
 
-    private void inspectJava(String executable)
+    private void inspectJava(String executable, int minimumJavaFeature)
     {
         final Path selected = executable(executable);
         if (selected == null)
@@ -315,14 +324,14 @@ final class DoctorInspection
             {
                 throw new IOException("JDK feature version cannot be determined.");
             }
-            final boolean supported = Integer.parseInt(feature.group(1)) >= MINIMUM_JAVA_FEATURE;
+            final boolean supported = Integer.parseInt(feature.group(1)) >= minimumJavaFeature;
             add(supported ? OK : ERROR, "Server Java", selected + "; version " + version,
-                supported ? "" : "Use Java " + MINIMUM_JAVA_FEATURE + "+ for this server, then rerun doctor.");
+                supported ? "" : "Use Java " + minimumJavaFeature + "+ for this server, then rerun doctor.");
         }
         catch (IOException | IllegalArgumentException exception)
         {
             add(WARN, "Server Java", "Executable found, but its Java version cannot be verified: " + selected,
-                "Check that this executable or wrapper runs Java " + MINIMUM_JAVA_FEATURE + "+. Doctor never runs it.");
+                "Check that this executable or wrapper runs Java " + minimumJavaFeature + "+. Doctor never runs it.");
         }
     }
 

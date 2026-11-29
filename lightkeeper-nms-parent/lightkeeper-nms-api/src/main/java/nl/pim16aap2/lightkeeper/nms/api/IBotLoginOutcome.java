@@ -17,8 +17,10 @@ public sealed interface IBotLoginOutcome
      *
      * @param name
      *     Name the player logged in with.
+     * @param connection
+     *     The owned client transport for the joined bot.
      */
-    record Joined(String name) implements IBotLoginOutcome
+    record Joined(String name, IBotLoginConnection connection) implements IBotLoginOutcome
     {
         /**
          * Validates the outcome inputs.
@@ -26,6 +28,7 @@ public sealed interface IBotLoginOutcome
         public Joined
         {
             Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(connection, "connection");
         }
     }
 

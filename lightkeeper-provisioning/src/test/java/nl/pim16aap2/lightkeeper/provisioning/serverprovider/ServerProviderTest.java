@@ -2,6 +2,7 @@ package nl.pim16aap2.lightkeeper.provisioning.serverprovider;
 
 import nl.pim16aap2.lightkeeper.provisioning.ProvisioningException;
 import nl.pim16aap2.lightkeeper.provisioning.ServerSpecification;
+import nl.pim16aap2.lightkeeper.provisioning.assets.ServerAssetInstaller;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -31,7 +32,7 @@ class ServerProviderTest
         assertThat(content).contains("enable-query=true");
         assertThat(content).contains("enable-rcon=false");
         assertThat(content).contains("query.port=25565");
-        assertThat(content).contains("server-port=25565");
+        assertThat(content).contains("server-port=25565", "server-ip=127.0.0.1", "white-list=false");
     }
 
     @Test
@@ -296,7 +297,8 @@ class ServerProviderTest
     }
 
     @Test
-    void rewriteTargetServerPropertiesWithReservedPort_shouldReplaceExistingPorts(@TempDir Path tempDirectory)
+    void rewriteTargetServerPropertiesWithReservedPort_shouldRefreshCachedPortsAndLoginDefaults(
+        @TempDir Path tempDirectory)
         throws Exception
     {
         // setup
@@ -309,6 +311,8 @@ class ServerProviderTest
                 online-mode=false
                 query.port=25565
                 server-port=25565
+                server-ip=
+                white-list=true
                 """
         );
 
@@ -318,7 +322,30 @@ class ServerProviderTest
         // verify
         final String content = Files.readString(propertiesFile);
         assertThat(content).contains("query.port=26601");
-        assertThat(content).contains("server-port=26601");
+        assertThat(content)
+            .contains("server-port=26601", "online-mode=false", "server-ip=127.0.0.1", "white-list=false");
+        assertThat(content).doesNotContain("white-list=true");
+    }
+
+    @Test
+    void rewriteTargetServerPropertiesWithReservedPort_shouldAllowExplicitOverlayAfterDefaults(@TempDir Path directory)
+        throws Exception
+    {
+        // setup
+        final TestServerProvider provider = createProvider(directory);
+        final Path target = Files.createDirectories(provider.targetServerDirectoryForTests());
+        final Path overlay = Files.createDirectory(directory.resolve("overlay"));
+        final Path properties = target.resolve("server.properties");
+        Files.writeString(properties, provider.createDefaultServerPropertiesForTests());
+        final String override = "server-ip=127.0.0.2\nwhite-list=true\n";
+        Files.writeString(overlay.resolve("server.properties"), override);
+        provider.rewriteTargetServerPropertiesWithReservedPortForTests();
+
+        // execute
+        ServerAssetInstaller.applyConfigOverlay(overlay, target, System.getLogger(getClass().getName()));
+
+        // verify
+        assertThat(Files.readString(properties)).isEqualTo(override);
     }
 
     private static TestServerProvider createProvider(Path tempDirectory)

@@ -131,6 +131,10 @@ public class PrepareServerMojo extends AbstractMojo
     @Nullable
     private String serverType;
 
+    /**
+     * Minecraft version or {@code latest-supported}. For Paper, append an exact stable build ID
+     * to the version (for example {@code 26.3-255}). Minecraft 26.3 requires Java 25 on Paper and Spigot.
+     */
     @Parameter(property = "lightkeeper.serverVersion", defaultValue = DEFAULT_SERVER_VERSION)
     @Nullable
     private String serverVersion;

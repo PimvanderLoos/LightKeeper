@@ -1,6 +1,7 @@
 package nl.pim16aap2.lightkeeper.provisioning.serverprovider;
 
 import nl.pim16aap2.lightkeeper.provisioning.ProvisioningException;
+import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -10,12 +11,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Rewrites target-server {@code server.properties} with runtime-specific networking values.
  */
 public final class TargetServerPropertiesConfigurer
 {
+    /** Whitelist setting for generated offline test servers. */
+    static final String DEFAULT_WHITELIST = "false";
+
     private TargetServerPropertiesConfigurer()
     {
     }
@@ -31,7 +36,7 @@ public final class TargetServerPropertiesConfigurer
     public static int reserveAvailableTcpPort()
         throws ProvisioningException
     {
-        try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress()))
+        try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getByName(RuntimeProtocol.LOOPBACK_HOST)))
         {
             socket.setReuseAddress(true);
             return socket.getLocalPort();
@@ -43,7 +48,7 @@ public final class TargetServerPropertiesConfigurer
     }
 
     /**
-     * Rewrites {@code server-port} and {@code query.port} in the target server properties file.
+     * Updates only the runtime ports, preserving configuration from the prepared snapshot.
      *
      * @param log
      *     Logger for lifecycle messages.
@@ -55,6 +60,31 @@ public final class TargetServerPropertiesConfigurer
      *     If reading or writing properties fails.
      */
     public static void rewriteWithRuntimePort(System.Logger log, Path targetServerPropertiesFile, int port)
+        throws ProvisioningException
+    {
+        rewriteProperties(log, targetServerPropertiesFile, port, Map.of(
+            "server-port", Integer.toString(port),
+            "query.port", Integer.toString(port)
+        ));
+    }
+
+    /** Updates a generated target before user configuration overlays are installed. */
+    static void applyPreparationDefaults(System.Logger log, Path targetServerPropertiesFile, int port)
+        throws ProvisioningException
+    {
+        rewriteProperties(log, targetServerPropertiesFile, port, Map.of(
+            "server-port", Integer.toString(port),
+            "query.port", Integer.toString(port),
+            "server-ip", RuntimeProtocol.LOOPBACK_HOST,
+            "white-list", DEFAULT_WHITELIST
+        ));
+    }
+
+    private static void rewriteProperties(
+        System.Logger log,
+        Path targetServerPropertiesFile,
+        int port,
+        Map<String, String> settings)
         throws ProvisioningException
     {
         final List<String> lines;
@@ -71,30 +101,18 @@ public final class TargetServerPropertiesConfigurer
             );
         }
 
-        final List<String> updatedLines = new ArrayList<>(lines.size() + 2);
-        boolean serverPortUpdated = false;
-        boolean queryPortUpdated = false;
+        final List<String> updatedLines = new ArrayList<>(lines.size() + settings.size());
         for (final String line : lines)
         {
-            if (line.startsWith("server-port="))
+            final int separator = line.indexOf('=');
+            if (separator < 0 || !settings.containsKey(line.substring(0, separator).trim()))
             {
-                updatedLines.add("server-port=" + port);
-                serverPortUpdated = true;
-                continue;
+                updatedLines.add(line);
             }
-            if (line.startsWith("query.port="))
-            {
-                updatedLines.add("query.port=" + port);
-                queryPortUpdated = true;
-                continue;
-            }
-            updatedLines.add(line);
         }
-
-        if (!serverPortUpdated)
-            updatedLines.add("server-port=" + port);
-        if (!queryPortUpdated)
-            updatedLines.add("query.port=" + port);
+        settings.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey())
+            .forEach(entry -> updatedLines.add(entry.getKey() + "=" + entry.getValue()));
 
         try
         {

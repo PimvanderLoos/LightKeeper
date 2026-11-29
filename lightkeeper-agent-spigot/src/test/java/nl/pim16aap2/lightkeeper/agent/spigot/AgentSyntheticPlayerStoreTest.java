@@ -10,12 +10,33 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class AgentSyntheticPlayerStoreTest
 {
+    @Test
+    void completeRemoval_shouldIgnoreAVetoBeforeTheOwnedKick()
+    {
+        // setup
+        final var store = new AgentSyntheticPlayerStore();
+        final UUID uuid = UUID.randomUUID();
+        final Player player = mock();
+        when(player.getUniqueId()).thenReturn(uuid);
+        final var removal = new CompletableFuture<Boolean>();
+        store.registerJoiningPlayer(uuid, player);
+        store.beginRemoval(uuid, removal);
+
+        // execute
+        store.completeRemoval(player, false);
+        store.observeRemovalKick(uuid, removal, () -> store.completeRemoval(player, true));
+
+        // verify
+        assertThat(removal).isCompletedWithValue(true);
+    }
+
     @Test
     void getRequiredActivePlayer_shouldReportDeadPlayer()
     {

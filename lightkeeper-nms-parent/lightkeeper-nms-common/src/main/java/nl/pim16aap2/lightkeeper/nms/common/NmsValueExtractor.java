@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import org.jspecify.annotations.Nullable;
 
@@ -14,7 +14,7 @@ import java.util.function.Predicate;
  * Generic reflective value extractor shared by both text and chat-component extraction paths.
  *
  * <p>Both {@code extractText} and {@code extractComponentJson} in
- * {@link BotPlayerNmsAdapterV1_21_R7} follow the same recursive structure:
+ * {@link ReflectiveBotPlayerNmsAdapter} follow the same recursive structure:
  * <ol>
  *   <li>Guard against null / exceeded depth / cycles.</li>
  *   <li>Detect leaf values and extract them with a caller-supplied function.</li>

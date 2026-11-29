@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import nl.pim16aap2.lightkeeper.nms.api.BotJoinPhase;
 import nl.pim16aap2.lightkeeper.nms.api.BotLoginRequest;
@@ -9,6 +9,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -36,7 +37,11 @@ final class BotLoginSession implements InvocationHandler
     private static final System.Logger LOG = System.getLogger(BotLoginSession.class.getName());
 
     private final BotLoginReflection reflection;
+    private final TeleportAcknowledgement teleportAcknowledgement;
     private final CompletableFuture<IBotLoginOutcome> outcome = new CompletableFuture<>();
+
+    /** Confirms transport closure or reports a failed close attempt. */
+    private final CompletableFuture<Void> closed = new CompletableFuture<>();
     private final Map<Class<?>, Boolean> warnedPlayPackets = new ConcurrentHashMap<>();
 
     private volatile BotJoinPhase phase = BotJoinPhase.LOGIN;
@@ -54,6 +59,7 @@ final class BotLoginSession implements InvocationHandler
     BotLoginSession(BotLoginReflection reflection)
     {
         this.reflection = reflection;
+        this.teleportAcknowledgement = reflection.newTeleportAcknowledgement();
     }
 
     /**
@@ -129,12 +135,30 @@ final class BotLoginSession implements InvocationHandler
      * Stops packet servicing and closes the connection (when one was opened); used on every terminal path
      * except a successful join, and on servicing failures after one.
      */
-    private void terminate()
+    private synchronized CompletionStage<Void> terminate()
     {
+        if (terminated)
+        {
+            return closed.minimalCompletionStage();
+        }
         terminated = true;
         final Object current = connection;
         if (current != null)
-            reflection.closeConnection(current);
+        {
+            reflection.closeConnection(current).whenComplete((ignored, failure) ->
+            {
+                if (failure != null)
+                {
+                    closed.completeExceptionally(failure);
+                    LOG.log(System.Logger.Level.DEBUG, "Failed to close full-login bot connection.", failure);
+                }
+                else
+                {
+                    closed.complete(null);
+                }
+            });
+        }
+        return closed.minimalCompletionStage();
     }
 
     // -------------------------------------------------------------------------------------------------------
@@ -240,7 +264,7 @@ final class BotLoginSession implements InvocationHandler
                 }
                 case KEEP_ALIVE -> reflection.answerKeepAlive(connection(), packet);
                 case PING -> reflection.answerPing(connection(), packet);
-                case TELEPORT -> reflection.acceptTeleport(connection(), packet);
+                case TELEPORT -> reflection.acceptTeleport(connection(), teleportAcknowledgement.createPacket(packet));
                 case GAME_LOGIN -> completeJoined();
                 case CUSTOM_QUERY -> reflection.answerCustomQuery(connection(), packet);
                 case COOKIE_REQUEST -> reflection.answerCookieRequest(connection(), packet);
@@ -289,13 +313,14 @@ final class BotLoginSession implements InvocationHandler
     {
         if (!outcome.isDone())
             outcome.complete(new IBotLoginOutcome.Denied(phase, "Connection closed during " + phase + "."));
-        terminate();
+        terminated = true;
+        closed.complete(null);
     }
 
     private void completeJoined()
     {
         if (!outcome.isDone())
-            outcome.complete(new IBotLoginOutcome.Joined(playerName));
+            outcome.complete(new IBotLoginOutcome.Joined(playerName, this::terminate));
     }
 
     private void completeDenied(Object disconnectPacket)

@@ -79,6 +79,40 @@ class LightkeeperFullLoginSessionIT
 
     @Test
     @Timeout(180)
+    void fullLogin_shouldAckConsecutiveRelativeTeleports(ILightkeeperFramework framework)
+    {
+        // setup
+        final var world = framework.worlds().main();
+        final String name = "lkrelative";
+        try (var quitCapture = framework.events().capture(QUIT_EVENT))
+        {
+            final var player = framework.bots().builder()
+                .withName(name)
+                .atLocation(world, 32, 120, 32)
+                .fullLogin()
+                .build();
+
+            // execute
+            final String command = "execute as " + name + " at @s run tp @s ~2 120 ~3 ~10 ~";
+            final var first = framework.server().executeCommand(CommandSource.CONSOLE, command);
+            player.andWaitTicks(2);
+            final var second = framework.server().executeCommand(CommandSource.CONSOLE, command);
+
+            // verify
+            assertThat(first.success()).isTrue();
+            assertThat(second.success()).isTrue();
+            eventually(Duration.ofSeconds(10), () ->
+                assertThat(playerPosition(world, player.uniqueId())).hasValueSatisfying(position ->
+                    assertPositionCloseTo(position, new Vec3(36, 120, 38))));
+            player.andWaitTicks(20);
+            assertThat(eventsWithPlayerRef(quitCapture.getCapturedEvents(), player.uniqueId())).isEmpty();
+
+            player.remove();
+        }
+    }
+
+    @Test
+    @Timeout(180)
     void fullLogin_shouldNegotiateCompressionWhenEnabled(ILightkeeperFramework framework)
         throws IOException
     {

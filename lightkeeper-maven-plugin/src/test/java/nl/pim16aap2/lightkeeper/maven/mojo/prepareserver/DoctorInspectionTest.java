@@ -9,6 +9,8 @@ import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.file.Files;
@@ -169,20 +171,27 @@ class DoctorInspectionTest
             finding.level() == DoctorFinding.Level.WARN && finding.action().contains("skip"));
     }
 
-    @Test
-    void inspect_shouldRejectConfiguredOldServerJavaWithoutExecutingIt()
+    @ParameterizedTest
+    @CsvSource({"paper, 1.21.11, 17, 21", "paper, 26.3-255, 21, 25", "spigot, 26.3, 21, 25"})
+    void inspect_shouldRejectConfiguredOldServerJavaWithoutExecutingIt(
+        String backend,
+        String version,
+        int configuredJava,
+        int minimumJava)
         throws Exception
     {
         // setup
         final MavenProject project = project();
-        final Path home = Files.createDirectory(root.resolve("java17"));
+        final Path home = Files.createDirectory(root.resolve("server-jdk"));
         final Path bin = Files.createDirectory(home.resolve("bin"));
         final Path executable = Files.writeString(bin.resolve("java"), "#!/bin/sh\nexit 99\n");
         Files.setPosixFilePermissions(executable,
             java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
-        Files.writeString(home.resolve("release"), "JAVA_VERSION=\"17.0.10\"\n");
-        project.getBuildPlugins().getFirst().setConfiguration(
-            configuration("javaExecutablePath", executable.toString()));
+        Files.writeString(home.resolve("release"), "JAVA_VERSION=\"%d.0.10\"\n".formatted(configuredJava));
+        final Xpp3Dom config = configuration("javaExecutablePath", executable.toString());
+        config.addChild(configuration("serverType", backend).getChild("serverType"));
+        config.addChild(configuration("serverVersion", version).getChild("serverVersion"));
+        project.getBuildPlugins().getFirst().setConfiguration(config);
         final MavenSession session = session();
 
         // execute
@@ -193,8 +202,8 @@ class DoctorInspectionTest
             .singleElement().satisfies(finding ->
             {
                 assertThat(finding.level()).isEqualTo(DoctorFinding.Level.ERROR);
-                assertThat(finding.detail()).contains("17.0.10");
-                assertThat(finding.action()).contains("Java 21+");
+                assertThat(finding.detail()).contains("%d.0.10".formatted(configuredJava));
+                assertThat(finding.action()).contains("Java %d+".formatted(minimumJava));
             });
     }
 

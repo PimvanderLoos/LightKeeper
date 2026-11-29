@@ -267,7 +267,14 @@ class VaultIT
 ```
 
 Plugin dependencies intentionally do not support floating latest versions. Use an exact Maven version, exact Modrinth
-version/version ID, or exact URL plus checksum. `latest-supported` is available for the Paper/Spigot server version only.
+version/version ID, or exact URL plus checksum. `latest-supported` selects the default Minecraft version (currently
+1.21.11) for Paper and Spigot. Set `<serverVersion>26.3</serverVersion>` on either backend and use a Java 25 server
+runtime. Paper selects the latest stable build by default. To pin Paper build 255, set
+`<serverVersion>26.3-255</serverVersion>`.
+
+Generated offline test servers listen on `127.0.0.1` with the whitelist disabled by default. Configuration
+overlays apply after these defaults. Isolated test sessions preserve the overlay's listener address and whitelist
+and assign their own server and query ports. Full-login bots use IPv4 loopback even when the JVM prefers IPv6.
 
 ## Caching and Retry Behavior
 

@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.nms.v121r7;
+package nl.pim16aap2.lightkeeper.nms.common;
 
 import nl.pim16aap2.lightkeeper.nms.api.IBotLoginDriver;
 import nl.pim16aap2.lightkeeper.nms.api.IBotPlayerNmsAdapter;
@@ -30,11 +30,11 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
 /**
- * Paper 1.21.11 (v1_21_R7) synthetic-player adapter.
+ * Reflective synthetic-player lifecycle shared by the supported Minecraft releases.
  */
-public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
+public final class ReflectiveBotPlayerNmsAdapter implements IBotPlayerNmsAdapter
 {
-    private static final System.Logger LOG = System.getLogger(BotPlayerNmsAdapterV1_21_R7.class.getName());
+    private static final System.Logger LOG = System.getLogger(ReflectiveBotPlayerNmsAdapter.class.getName());
 
     private static final int TEXT_EXTRACTION_MAX_DEPTH = NmsValueExtractor.MAX_DEPTH;
 
@@ -72,11 +72,18 @@ public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
      */
     private volatile @Nullable IBotLoginDriver botLoginDriver;
 
+    /** Resolves the selected release's acknowledgement packet for full login. */
+    private final TeleportAcknowledgement.Resolver teleportResolver;
+
     /**
-     * Initializes reflective handles for the Paper 1.21.11 server internals.
+     * Initializes reflective handles for the running server.
+     *
+     * @param teleportResolver
+     *     The release-specific packet acknowledgement resolver used for full login.
      */
-    public BotPlayerNmsAdapterV1_21_R7()
+    public ReflectiveBotPlayerNmsAdapter(TeleportAcknowledgement.Resolver teleportResolver)
     {
+        this.teleportResolver = Objects.requireNonNull(teleportResolver, "teleportResolver");
         try
         {
             final ClassLoader serverClassLoader = Bukkit.getServer().getClass().getClassLoader();
@@ -197,7 +204,7 @@ public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
         catch (Exception exception)
         {
             throw new IllegalStateException(
-                "Failed to initialize v1_21_R7 NMS adapter. Cause: %s: %s"
+                "Failed to initialize the NMS adapter. Cause: %s: %s"
                     .formatted(exception.getClass().getName(), exception.getMessage()),
                 exception
             );
@@ -438,7 +445,7 @@ public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
                 driver = botLoginDriver;
                 if (driver == null)
                 {
-                    driver = new BotLoginPipelineDriver();
+                    driver = new BotLoginPipelineDriver(teleportResolver);
                     botLoginDriver = driver;
                 }
             }
@@ -574,7 +581,7 @@ public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
         return NmsValueExtractor.extract(
             value, depth, seen,
             this::trySerializeComponentToJson,
-            BotPlayerNmsAdapterV1_21_R7::isSafeComponentAccessor,
+            ReflectiveBotPlayerNmsAdapter::isSafeComponentAccessor,
             false
         );
     }
@@ -705,7 +712,7 @@ public final class BotPlayerNmsAdapterV1_21_R7 implements IBotPlayerNmsAdapter
                 final String direct = NmsReflectionUtils.invokeStringMethod(v, "getString");
                 return (direct != null && !direct.isBlank()) ? direct : null;
             },
-            BotPlayerNmsAdapterV1_21_R7::isSafeTextAccessor,
+            ReflectiveBotPlayerNmsAdapter::isSafeTextAccessor,
             true
         );
     }

@@ -53,8 +53,8 @@ lightkeeper-maven-plugin          prepare-server and cleanup-server Mojos. Downl
                                   provisions plugins/worlds, writes RuntimeManifest, and starts the server
                                   process before Failsafe runs.
 
-lightkeeper-nms-parent            NMS abstraction: lightkeeper-nms-api defines the interface;
-                                  lightkeeper-nms-v1_21_R7 implements it for MC 1.21.
+lightkeeper-nms-parent            NMS contracts and release registry in lightkeeper-nms-api.
+                                  Paper and Spigot share the 1.21.11 and 26.3 release modules.
 
 lightkeeper-spigot-test-plugin    Functional test plugin providing the lktestgui InventoryGUI workflow,
                                   used by the integration tests themselves.
@@ -120,4 +120,6 @@ assertThat(menu).hasTitle("Main Menu");
 
 ## NMS Layer
 
-When adding NMS-dependent behaviour, define the contract in `lightkeeper-nms-api` and implement it in `lightkeeper-nms-v1_21_R7`. New MC versions get their own `-nms-vX_XX_RY` module added to `lightkeeper-nms-parent`.
+Keep Paper and Spigot version support in lockstep. Register a Minecraft release in `lightkeeper-nms-api` once,
+provide a shared release module under `lightkeeper-nms-parent`, and verify both backends before declaring support.
+Keep backend-specific bindings inside NMS and reuse the shared implementation in `lightkeeper-nms-common`.
