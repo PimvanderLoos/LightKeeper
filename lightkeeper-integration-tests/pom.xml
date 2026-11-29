@@ -98,7 +98,7 @@
                 <version>${project.version}</version>
                 <configuration>
                     <userAgent>LightKeeper/1.2.0 ([email protected])</userAgent>
-                    <extraJvmArgs>${lightkeeper.server.jacocoArgLine}</extraJvmArgs>
+                    <extraJvmArgs>${lightkeeper.server.jacocoArgLine} ${lightkeeper.integration.extraJvmArgs}</extraJvmArgs>
                     <configOverlayPath>${project.basedir}/src/test/resources/provisioning/overlay</configOverlayPath>
                     <plugins>
                         <plugin>

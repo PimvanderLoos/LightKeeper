@@ -80,7 +80,9 @@ jobs:
             "-Dlightkeeper.javaExecutablePath=$JAVA_HOME_25_X64/bin/java" \
             -Dlightkeeper.integration.server-version=26.3 \
             -Dlightkeeper.integration.paper.server-version=26.3-255 \
-            '-Dit.test=LightkeeperFullLoginIT,LightkeeperFullLoginSessionIT#fullLogin_shouldAck*' verify
+            -Dlightkeeper.integration.extraJvmArgs=-Djava.net.preferIPv6Addresses=true \
+            '-Dit.test=LightkeeperFullLoginIT,LightkeeperFullLoginSessionIT#fullLogin_shouldAck*,LightkeeperAgentDisableIT' \
+            verify
 
       - name: Refresh aggregate coverage with Minecraft 26.3
         run: |

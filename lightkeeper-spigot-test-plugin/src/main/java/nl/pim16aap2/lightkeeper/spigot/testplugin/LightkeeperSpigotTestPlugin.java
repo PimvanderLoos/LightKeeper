@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -14,8 +15,14 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Entrypoint for the standalone Spigot test plugin used by integration tests.
@@ -58,6 +65,9 @@ public final class LightkeeperSpigotTestPlugin extends JavaPlugin implements Lis
      */
     private final GuiMenuService guiMenuService = new GuiMenuService();
 
+    /** Bot whose kicks are vetoed while the disable test is active. */
+    private @Nullable UUID disableTestBot;
+
     /**
      * Wires command handling and event listeners.
      */
@@ -88,6 +98,8 @@ public final class LightkeeperSpigotTestPlugin extends JavaPlugin implements Lis
         errorCommand.setExecutor(new LkTestErrorCommandExecutor(getLogger()));
         localeCommand.setExecutor(new LkTestLocaleCommandExecutor(getLogger()));
         clickCommand.setExecutor(new LkTestClickCommandExecutor());
+        Objects.requireNonNull(getCommand("lktestdisableagent")).setExecutor((sender, command, label, args) ->
+            sender instanceof ConsoleCommandSender && args.length == 1 && disableAgentForBot(args[0]));
         Bukkit.getPluginManager().registerEvents(this, this);
     }
 
@@ -188,6 +200,59 @@ public final class LightkeeperSpigotTestPlugin extends JavaPlugin implements Lis
                     .formatted(JOIN_INVULNERABILITY_MESSAGE_PREFIX, player.getName(), player.isInvulnerable()));
             player.damage(1_000.0D);
         }, 100L);
+    }
+
+    private boolean disableAgentForBot(String name)
+    {
+        final Player bot = Bukkit.getPlayerExact(name);
+        final var agent = Bukkit.getPluginManager().getPlugin("LightkeeperAgentSpigot");
+        if (bot == null || agent == null)
+        {
+            return false;
+        }
+
+        disableTestBot = bot.getUniqueId();
+        Bukkit.getScheduler().runTaskLater(this, () -> Bukkit.getPluginManager().disablePlugin(agent), 5L);
+        return true;
+    }
+
+    /**
+     * Vetoes kicks of the bot used by the agent-disable test.
+     *
+     * @param event
+     *     The attempted kick.
+     */
+    @EventHandler
+    public void onPlayerKick(PlayerKickEvent event)
+    {
+        if (event.getPlayer().getUniqueId().equals(disableTestBot))
+        {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * Confirms the bot quit and the server is still ticking after the agent was disabled.
+     *
+     * @param event
+     *     The player's quit event.
+     */
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event)
+    {
+        final Player player = event.getPlayer();
+        if (player.getUniqueId().equals(disableTestBot))
+        {
+            disableTestBot = null;
+            Bukkit.getScheduler().runTask(this, () ->
+            {
+                final var agent = Bukkit.getPluginManager().getPlugin("LightkeeperAgentSpigot");
+                if (!player.isOnline() && (agent == null || !agent.isEnabled()))
+                {
+                    getLogger().info("LK_AGENT_DISABLED_BOT_QUIT " + player.getName());
+                }
+            });
+        }
     }
 
     private static NamespacedKey itemKey(ItemStack itemStack)

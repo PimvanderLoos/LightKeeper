@@ -18,6 +18,9 @@ commands:
   lktestclick:
     description: Sends a clickable run_command chat component for LightKeeper chat-click integration tests
     usage: /lktestclick
+  lktestdisableagent:
+    description: Disables the LightKeeper agent while vetoing kicks of the named test bot
+    usage: /lktestdisableagent <bot>
   lktestperm:
     description: A permission-gated no-op command for LightKeeper tab-completion permission integration tests
     usage: /lktestperm
