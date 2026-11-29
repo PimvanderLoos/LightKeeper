@@ -1,5 +1,6 @@
 package nl.pim16aap2.lightkeeper.agent.spigot;
 
+import nl.pim16aap2.lightkeeper.nms.api.IBotLoginConnection;
 import nl.pim16aap2.lightkeeper.nms.api.IBotPlayerNmsAdapter;
 import nl.pim16aap2.lightkeeper.protocol.AgentErrorCode;
 import nl.pim16aap2.lightkeeper.protocol.AgentProtocolException;
@@ -94,13 +95,28 @@ final class AgentSyntheticPlayerStore
         }
     }
 
+    /** Observes a kick veto only while this removal invokes its kick on the server thread. */
+    void observeRemovalKick(UUID uuid, CompletableFuture<Boolean> disconnect, Runnable kick)
+    {
+        final SyntheticPlayerState state = getRequiredState(uuid);
+        state.kickInProgress = disconnect;
+        try
+        {
+            kick.run();
+        }
+        finally
+        {
+            state.kickInProgress = null;
+        }
+    }
+
     /** Reports an observed quit or cancelled kick to the caller of an explicit removal. */
     void completeRemoval(Player player, boolean disconnected)
     {
         final SyntheticPlayerState state = players.get(player.getUniqueId());
-        if (state != null && state.player.equals(player))
+        if (state != null && state.matchesPlayer(player))
         {
-            final var pending = state.pendingRemoval.get();
+            final var pending = disconnected ? state.pendingRemoval.get() : state.kickInProgress;
             if (pending != null)
             {
                 pending.complete(disconnected);
@@ -221,7 +237,36 @@ final class AgentSyntheticPlayerStore
      */
     void registerSyntheticPlayer(UUID uuid, Player player)
     {
-        players.put(uuid, new SyntheticPlayerState(player));
+        players.put(uuid, new SyntheticPlayerState(player, false));
+    }
+
+    /** Registers a full-login player before its join has finished. */
+    void registerJoiningPlayer(UUID uuid, Player player)
+    {
+        players.put(uuid, new SyntheticPlayerState(player, true));
+    }
+
+    /** Transfers ownership of the full-login transport to the current registration. */
+    void attachLoginConnection(UUID uuid, Player player, IBotLoginConnection connection)
+    {
+        final SyntheticPlayerState state = getRequiredState(uuid);
+        if (!state.matchesPlayer(player) || !state.fullLogin)
+        {
+            throw new IllegalStateException("Full-login registration for '%s' changed during join.".formatted(uuid));
+        }
+        state.loginConnection = connection;
+    }
+
+    /** Includes provisional full-login registrations whose transport still belongs to the login request. */
+    boolean isFullLogin(UUID uuid)
+    {
+        return getRequiredState(uuid).fullLogin;
+    }
+
+    /** Returns the transport of a completed full-login registration. */
+    @Nullable IBotLoginConnection getLoginConnection(UUID uuid)
+    {
+        return getRequiredState(uuid).loginConnection;
     }
 
     /**
@@ -336,6 +381,12 @@ final class AgentSyntheticPlayerStore
     void removeSyntheticPlayer(UUID uuid)
     {
         players.remove(uuid);
+    }
+
+    /** Retires only the registration belonging to the disconnected player instance. */
+    void removeSyntheticPlayer(UUID uuid, Player player)
+    {
+        players.computeIfPresent(uuid, (ignored, state) -> state.matchesPlayer(player) ? null : state);
     }
 
     /**
@@ -461,9 +512,24 @@ final class AgentSyntheticPlayerStore
         /** The request awaiting a quit event or kick veto, when a removal is in progress. */
         private final AtomicReference<@Nullable CompletableFuture<Boolean>> pendingRemoval = new AtomicReference<>();
 
-        private SyntheticPlayerState(Player player)
+        /** Full-login registrations always use the real-connection cleanup path. */
+        private final boolean fullLogin;
+        /** Set after the full-login request hands its connection to the registry. */
+        private @Nullable IBotLoginConnection loginConnection;
+        /** The removal whose synchronous kick is currently being observed on the server thread. */
+        private @Nullable CompletableFuture<Boolean> kickInProgress;
+
+        @SuppressWarnings("PMD.CompareObjectsWithEquals")
+            // Bukkit equality can match another login of the same UUID.
+        private boolean matchesPlayer(Player other)
+        {
+            return player == other;
+        }
+
+        private SyntheticPlayerState(Player player, boolean fullLogin)
         {
             this.player = player;
+            this.fullLogin = fullLogin;
         }
     }
 

@@ -189,12 +189,12 @@ public final class SpigotLightkeeperAgentPlugin extends JavaPlugin
         if (errorCapture != null)
             errorCapture.uninstall();
 
+        requestExecutor.shutdownNow();
+        acceptExecutor.shutdownNow();
+
         final AgentRequestDispatcher dispatcher = requestDispatcher;
         if (dispatcher != null)
             dispatcher.cleanupSyntheticPlayers();
-
-        requestExecutor.shutdownNow();
-        acceptExecutor.shutdownNow();
 
         try
         {
@@ -372,7 +372,7 @@ public final class SpigotLightkeeperAgentPlugin extends JavaPlugin
         {
             boolean handshakeCompleted = false;
             String line;
-            while ((line = reader.readLine()) != null)
+            while (running && (line = reader.readLine()) != null && running)
             {
                 final AgentRequestDispatcher.RequestDispatchResult dispatchResult =
                     dispatcher.handleRequestLine(line, handshakeCompleted);

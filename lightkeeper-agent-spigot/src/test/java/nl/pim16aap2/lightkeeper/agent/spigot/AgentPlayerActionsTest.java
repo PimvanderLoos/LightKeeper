@@ -2,6 +2,7 @@ package nl.pim16aap2.lightkeeper.agent.spigot;
 
 import tools.jackson.databind.ObjectMapper;
 import nl.pim16aap2.lightkeeper.nms.api.BotJoinPhase;
+import nl.pim16aap2.lightkeeper.nms.api.IBotLoginConnection;
 import nl.pim16aap2.lightkeeper.nms.api.IBotLoginDriver;
 import nl.pim16aap2.lightkeeper.nms.api.IBotLoginOutcome;
 import nl.pim16aap2.lightkeeper.nms.api.IBotPlayerNmsAdapter;
@@ -813,7 +814,7 @@ class AgentPlayerActionsTest
             invulnerableAtJoin.set(invulnerable.get());
             Objects.requireNonNull(eventExecutors.get(PlayerJoinEvent.class)).execute(
                 Objects.requireNonNull(listeners.get(PlayerJoinEvent.class)), new PlayerJoinEvent(player, "joined"));
-            return new IBotLoginOutcome.Joined("fullbot");
+            return new IBotLoginOutcome.Joined("fullbot", () -> CompletableFuture.completedFuture(null));
         });
         final CreatePlayer.Command command = new CreatePlayer.Command(
             "request-full-safe", "fullbot", null, "world", null, null, null, null, null, true,
@@ -869,7 +870,9 @@ class AgentPlayerActionsTest
         final PlayerActionsFixture fixture = createPlayerActionsFixture(1L);
         final IBotLoginDriver loginDriver = mock();
         when(fixture.nmsAdapter().loginDriver()).thenReturn(loginDriver);
-        when(loginDriver.login(any())).thenReturn(new IBotLoginOutcome.Joined("fullbot"));
+        when(loginDriver.login(any())).thenReturn(
+            new IBotLoginOutcome.Joined("fullbot", () -> CompletableFuture.completedFuture(null))
+        );
         final CreatePlayer.Command command = new CreatePlayer.Command(
             "request-full-nj", "fullbot", null, "world", null, null, null, null, null, true,
             JoinMode.FULL_LOGIN, null);
@@ -899,7 +902,9 @@ class AgentPlayerActionsTest
         final PlayerActionsFixture fixture = createPlayerActionsFixture();
         final IBotLoginDriver loginDriver = mock();
         when(fixture.nmsAdapter().loginDriver()).thenReturn(loginDriver);
-        when(loginDriver.login(any())).thenReturn(new IBotLoginOutcome.Joined("fullbot"));
+        when(loginDriver.login(any())).thenReturn(
+            new IBotLoginOutcome.Joined("fullbot", () -> CompletableFuture.completedFuture(null))
+        );
         final UUID uuid = UUID.randomUUID();
         final Player player = mock();
         when(player.getUniqueId()).thenReturn(uuid);
@@ -947,7 +952,9 @@ class AgentPlayerActionsTest
         final PlayerActionsFixture fixture = createPlayerActionsFixture();
         final IBotLoginDriver loginDriver = mock();
         when(fixture.nmsAdapter().loginDriver()).thenReturn(loginDriver);
-        when(loginDriver.login(any())).thenReturn(new IBotLoginOutcome.Joined("fullbot"));
+        when(loginDriver.login(any())).thenReturn(
+            new IBotLoginOutcome.Joined("fullbot", () -> CompletableFuture.completedFuture(null))
+        );
         final UUID uuid = UUID.randomUUID();
         final Player player = mock();
         when(player.getUniqueId()).thenReturn(uuid);
@@ -986,6 +993,71 @@ class AgentPlayerActionsTest
             verify(player).kickPlayer(anyString());
             verify(fixture.nmsAdapter(), never()).removePlayer(any());
             assertThat(fixture.playerStore().getRequiredPlayer(uuid)).isSameAs(player);
+        }
+    }
+
+    @Test
+    void cleanupSyntheticPlayers_shouldRetireFullLoginRegistrationAfterTransportCloses()
+    {
+        // setup
+        final PlayerActionsFixture fixture = createPlayerActionsFixture();
+        final UUID uuid = UUID.randomUUID();
+        final Player player = mock();
+        final var closed = new CompletableFuture<Void>();
+        when(player.getName()).thenReturn("fullbot");
+        when(player.getUniqueId()).thenReturn(uuid);
+        fixture.playerStore().registerJoiningPlayer(uuid, player);
+        fixture.playerStore().attachLoginConnection(uuid, player, () -> closed);
+
+        // execute
+        fixture.playerActions().cleanupSyntheticPlayers();
+
+        // verify
+        assertThat(fixture.playerStore().isSyntheticPlayer(uuid)).isTrue();
+        verify(player, never()).kickPlayer(anyString());
+        verify(fixture.nmsAdapter(), never()).removePlayer(any());
+        closed.complete(null);
+        assertThat(fixture.playerStore().isSyntheticPlayer(uuid)).isFalse();
+    }
+
+    @Test
+    void handleCreatePlayer_shouldCloseTransportWhenAgentStopsDuringJoin()
+    {
+        // setup
+        final PlayerActionsFixture fixture = createPlayerActionsFixture();
+        final IBotLoginDriver loginDriver = mock();
+        final UUID uuid = UUID.randomUUID();
+        final Player player = mock();
+        final var closed = new CompletableFuture<Void>();
+        final IBotLoginConnection connection = mock();
+        when(player.getUniqueId()).thenReturn(uuid);
+        when(player.getName()).thenReturn("fullbot");
+        when(connection.close()).thenReturn(closed);
+        when(fixture.nmsAdapter().loginDriver()).thenReturn(loginDriver);
+        when(loginDriver.login(any())).thenAnswer(invocation ->
+        {
+            fixture.playerActions().cleanupSyntheticPlayers();
+            return new IBotLoginOutcome.Joined("fullbot", connection);
+        });
+        final var command = new CreatePlayer.Command(
+            "request-full-stop", "fullbot", null, "world", null, null, null, null, null, true,
+            JoinMode.FULL_LOGIN, null
+        );
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class))
+        {
+            stubFullLoginBukkitStatics(bukkit, joinEventFiringPluginManager(player));
+
+            // execute
+            final Throwable failure = catchThrowable(() -> fixture.playerActions().handleCreatePlayer(command));
+
+            // verify
+            assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessageContaining("shutting down");
+            verify(connection).close();
+            verify(fixture.nmsAdapter(), never()).removePlayer(any());
+            assertThat(fixture.playerStore().isSyntheticPlayer(uuid)).isTrue();
+            closed.complete(null);
+            assertThat(fixture.playerStore().isSyntheticPlayer(uuid)).isFalse();
         }
     }
 

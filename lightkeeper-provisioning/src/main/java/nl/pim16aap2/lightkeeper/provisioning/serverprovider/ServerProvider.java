@@ -10,6 +10,7 @@ import nl.pim16aap2.lightkeeper.provisioning.ServerSpecification;
 import nl.pim16aap2.lightkeeper.provisioning.util.FileUtil;
 import nl.pim16aap2.lightkeeper.provisioning.util.HashUtil;
 import org.apache.commons.io.FileUtils;
+import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -243,7 +244,7 @@ public abstract class ServerProvider
             server-ip=%s
             white-list=%s
             """.formatted(
-            TargetServerPropertiesConfigurer.DEFAULT_IP, TargetServerPropertiesConfigurer.DEFAULT_WHITELIST
+            RuntimeProtocol.LOOPBACK_HOST, TargetServerPropertiesConfigurer.DEFAULT_WHITELIST
         );
     }
 
@@ -591,7 +592,7 @@ public abstract class ServerProvider
     }
 
     /**
-     * Rewrites target-server {@code server.properties} with a port reserved for this target server materialization.
+     * Applies login defaults and reserved ports to the prepared target before overlays.
      *
      * @throws ProvisioningException
      *     If reading or updating the target {@code server.properties} fails.
@@ -609,7 +610,7 @@ public abstract class ServerProvider
         }
 
         final int reservedPort = reserveTargetServerPort();
-        TargetServerPropertiesConfigurer.rewriteWithRuntimePort(log(), targetServerPropertiesFile, reservedPort);
+        TargetServerPropertiesConfigurer.applyPreparationDefaults(log(), targetServerPropertiesFile, reservedPort);
     }
 
     /**

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -45,6 +46,40 @@ class ServerSessionTest
             assertThat(firstManifest.javaExecutablePath()).isEqualTo(PreparedServerFixture.javaExecutable());
             assertThat(Path.of(firstManifest.serverDirectory()).resolve("server.properties"))
                 .content().doesNotContain("port=4242");
+        }
+    }
+
+    @Test
+    void create_shouldPreserveLoginOverlayWhenAssigningSessionPorts(@TempDir Path root)
+        throws Exception
+    {
+        // setup
+        final var manifest = PreparedServerFixture.create(root);
+        final Path properties = Path.of(manifest.serverDirectory()).resolve("server.properties");
+        Files.writeString(properties, """
+            server-port=4242
+            query.port=4242
+            server-ip=127.0.0.2
+            white-list=true
+            """);
+        final var snapshot = ServerSnapshots.read(ServerSnapshots.capture(manifest, root.resolve("snapshots")));
+
+        // execute
+        try (var session = ServerSession.create(snapshot, root.resolve("sessions")))
+        {
+            final var relocated = new RuntimeManifestReader().read(session.manifestPath());
+            final var settings = new Properties();
+            final Path sessionProperties = Path.of(relocated.serverDirectory()).resolve("server.properties");
+            try (var reader = Files.newBufferedReader(sessionProperties))
+            {
+                settings.load(reader);
+            }
+
+            // verify
+            assertThat(settings.getProperty("server-ip")).isEqualTo("127.0.0.2");
+            assertThat(settings.getProperty("white-list")).isEqualTo("true");
+            assertThat(settings.getProperty("server-port")).isEqualTo(settings.getProperty("query.port"));
+            assertThat(settings.getProperty("server-port")).isNotEqualTo("4242");
         }
     }
 

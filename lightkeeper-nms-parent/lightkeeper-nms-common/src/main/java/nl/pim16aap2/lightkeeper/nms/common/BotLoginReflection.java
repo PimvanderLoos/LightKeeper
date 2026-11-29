@@ -1,6 +1,7 @@
 package nl.pim16aap2.lightkeeper.nms.common;
 
 import nl.pim16aap2.lightkeeper.nms.api.BotJoinPhase;
+import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
 import org.bukkit.Bukkit;
 import org.jspecify.annotations.Nullable;
 
@@ -13,7 +14,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Proxy;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -21,8 +21,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -166,6 +169,7 @@ final class BotLoginReflection
     // ---- Channel close-notification plumbing (see registerCloseListener). ----
     private final Method channelCloseFutureMethod;
     private final Method futureAddListenerMethod;
+    private final Method futureCauseMethod;
     private final Class<?> futureListenerInterface;
 
     private final Map<AccessorKey, Method> accessorCache = new ConcurrentHashMap<>();
@@ -279,9 +283,10 @@ final class BotLoginReflection
             channelCloseFutureMethod = channelClass.getMethod("closeFuture");
             futureListenerInterface = NmsReflectionUtils.resolveClass(
                 "io.netty.util.concurrent.GenericFutureListener", serverClassLoader);
-            futureAddListenerMethod = NmsReflectionUtils.resolveClass(
-                "io.netty.util.concurrent.Future", serverClassLoader)
-                .getMethod("addListener", futureListenerInterface);
+            final Class<?> futureClass =
+                NmsReflectionUtils.resolveClass("io.netty.util.concurrent.Future", serverClassLoader);
+            futureAddListenerMethod = futureClass.getMethod("addListener", futureListenerInterface);
+            futureCauseMethod = futureClass.getMethod("cause");
 
             // Bound protocol infos for the configuration and play phases.
             final ProtocolInfos protocolInfos = resolveProtocolInfos(minecraftServer);
@@ -381,7 +386,7 @@ final class BotLoginReflection
     Object openConnection(int port, Object listenerProxy)
         throws ReflectiveOperationException
     {
-        final InetSocketAddress address = new InetSocketAddress(InetAddress.getLoopbackAddress(), port);
+        final InetSocketAddress address = new InetSocketAddress(RuntimeProtocol.LOOPBACK_HOST, port);
         final Object connection = connectToServerMethod.invoke(null, address, eventLoopGroupHolder, null);
         try
         {
@@ -395,12 +400,18 @@ final class BotLoginReflection
             // channel to be live makes both calls below take their immediate, in-program-order paths.
             awaitChannelActive(connection);
             disarmPaperPacketLimiter(connection);
-            initiateLoginConnectionMethod.invoke(connection, "127.0.0.1", port, listenerProxy);
+            initiateLoginConnectionMethod.invoke(connection, RuntimeProtocol.LOOPBACK_HOST, port, listenerProxy);
         }
         catch (ReflectiveOperationException | RuntimeException exception)
         {
             // The TCP connection is already open; without this close it would leak on the error path.
-            closeConnection(connection);
+            closeConnection(connection).whenComplete((ignored, failure) ->
+            {
+                if (failure != null)
+                {
+                    LOG.log(System.Logger.Level.DEBUG, "Failed to close the incomplete bot connection.", failure);
+                }
+            });
             throw exception;
         }
         return connection;
@@ -464,7 +475,12 @@ final class BotLoginReflection
     {
         final Object channel = Objects.requireNonNull(
             channelField.get(connection), "Connection channel is not initialized.");
-        final Object closeFuture = channelCloseFutureMethod.invoke(channel);
+        addFutureListener(channelCloseFutureMethod.invoke(channel), ignored -> callback.run());
+    }
+
+    private void addFutureListener(Object future, Consumer<Object> callback)
+        throws ReflectiveOperationException
+    {
         final Object listener = Proxy.newProxyInstance(
             serverClassLoader,
             new Class<?>[]{futureListenerInterface},
@@ -472,10 +488,10 @@ final class BotLoginReflection
             {
                 if (method.getDeclaringClass() == Object.class)
                     return invokeObjectIdentityMethod(proxy, method, args);
-                callback.run();
+                callback.accept(args[0]);
                 return null;
             });
-        futureAddListenerMethod.invoke(closeFuture, listener);
+        futureAddListenerMethod.invoke(future, listener);
     }
 
     @SuppressWarnings({"PMD.UseVarargs", "PMD.CompareObjectsWithEquals"}) // InvocationHandler contract; identity.
@@ -686,21 +702,38 @@ final class BotLoginReflection
         }
     }
 
-    /**
-     * Closes the connection's channel, best-effort.
-     */
-    void closeConnection(Object connection)
+    /** Requests an asynchronous channel close and reports its outcome. */
+    CompletionStage<Void> closeConnection(Object connection)
     {
+        final var closed = new CompletableFuture<Void>();
         try
         {
-            final Object channel = channelField.get(connection);
-            if (channel != null)
-                channelCloseMethod.invoke(channel);
+            final Object channel = Objects.requireNonNull(channelField.get(connection), "Missing bot channel.");
+            addFutureListener(channelCloseMethod.invoke(channel), future ->
+            {
+                try
+                {
+                    final Throwable failure = (Throwable) futureCauseMethod.invoke(future);
+                    if (failure == null)
+                    {
+                        closed.complete(null);
+                    }
+                    else
+                    {
+                        closed.completeExceptionally(failure);
+                    }
+                }
+                catch (ReflectiveOperationException exception)
+                {
+                    closed.completeExceptionally(exception);
+                }
+            });
         }
-        catch (Exception exception)
+        catch (ReflectiveOperationException | RuntimeException exception)
         {
-            LOG.log(System.Logger.Level.DEBUG, "Failed to close full-login bot connection cleanly.", exception);
+            closed.completeExceptionally(exception);
         }
+        return closed;
     }
 
     /**

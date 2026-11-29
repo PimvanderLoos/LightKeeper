@@ -21,6 +21,9 @@ public final class RuntimeProtocol
      */
     public static final int VERSION = 12;
 
+    /** IPv4 loopback host used by generated test-server listeners and full-login clients. */
+    public static final String LOOPBACK_HOST = "127.0.0.1";
+
     /** Portable upper bound for the UTF-8 length of Unix domain socket paths. */
     public static final int UNIX_SOCKET_PATH_MAX_BYTES = 100;
 

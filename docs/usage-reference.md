@@ -273,7 +273,8 @@ runtime. Paper selects the latest stable build by default. To pin Paper build 25
 `<serverVersion>26.3-255</serverVersion>`.
 
 Generated offline test servers listen on `127.0.0.1` with the whitelist disabled by default. Configuration
-overlays apply after these defaults.
+overlays apply after these defaults. Isolated test sessions preserve the overlay's listener address and whitelist
+and assign their own server and query ports. Full-login bots use IPv4 loopback even when the JVM prefers IPv6.
 
 ## Caching and Retry Behavior
 
