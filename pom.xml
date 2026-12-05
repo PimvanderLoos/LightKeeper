@@ -35,7 +35,7 @@
         <version.assertj>4.0.0-M1</version.assertj>
         <version.checkstyle>14.5.0</version.checkstyle>
         <version.dagger>2.60.1</version.dagger>
-        <version.errorprone>2.50.0</version.errorprone>
+        <version.errorprone>2.53.0</version.errorprone>
         <version.jacoco>0.8.16</version.jacoco>
         <version.jackson-databind>3.2.4</version.jackson-databind>
         <version.jackson-annotations>2.22</version.jackson-annotations>
