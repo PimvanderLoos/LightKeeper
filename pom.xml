@@ -51,7 +51,7 @@
         <version.inventorygui>1.6.5-SNAPSHOT</version.inventorygui>
         <version.spigot-api>${lightkeeper.minecraft-version}-R0.2-SNAPSHOT</version.spigot-api>
         <version.pmd>7.29.0</version.pmd>
-        <version.semver4j>6.0.0</version.semver4j>
+        <version.semver4j>6.1.0</version.semver4j>
         <version.snakeyaml>2.7</version.snakeyaml>
 
         <version.maven-checkstyle-plugin>3.6.0</version.maven-checkstyle-plugin>
