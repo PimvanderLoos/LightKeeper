@@ -46,7 +46,7 @@
              Spigot); kept at the latest 2.25.x patch to stay clear of known log4j-core advisories. -->
         <version.log4j>2.26.1</version.log4j>
         <version.lombok>1.18.48</version.lombok>
-        <version.mockito>5.23.0</version.mockito>
+        <version.mockito>5.25.0</version.mockito>
         <version.nullaway>0.14.4</version.nullaway>
         <version.inventorygui>1.6.5-SNAPSHOT</version.inventorygui>
         <version.spigot-api>${lightkeeper.minecraft-version}-R0.2-SNAPSHOT</version.spigot-api>
