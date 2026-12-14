@@ -37,12 +37,9 @@ Set `WEBSITE_SOURCE` to its absolute path; do not copy its pages into the code b
    node --check "$WEBSITE_SOURCE/assets/main.js"
    ```
 
-2. Run the Java quality pipeline before opening a code PR:
-
-   ```sh
-   mvn --batch-mode clean verify install -Perrorprone -Dmaven.javadoc.skip=true \
-     checkstyle:checkstyle pmd:check jacoco:report
-   ```
+2. To reproduce the complete publishing build, compile the reactor with the
+   [full quality pipeline](../../CONTRIBUTING.md#validation-and-review). For focused changes, follow the
+   validation guidance there and run the relevant steps only.
 
 3. Generate the public aggregate from that compiled reactor. Use the Maven Site report set to avoid duplicate
    child reports; only generated Javadocs under `target/` are used, not a website stored in this branch.
