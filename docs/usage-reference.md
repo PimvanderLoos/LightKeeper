@@ -307,11 +307,8 @@ GitHub Actions can cache URL and Modrinth plugin downloads separately from the n
 For public API changes, update the [assertion coverage and decisions](assertion-coverage.md) register, including
 explicit reasons for APIs that should not receive custom assertions.
 
-- Fast module verification:
-    - `mvn -pl lightkeeper-integration-tests -am verify`
-- Full quality pipeline used in this repository:
-  -
-  `mvn clean test verify -P=errorprone -Dmaven.javadoc.skip=true install checkstyle:checkstyle pmd:check jacoco:report`
+Use the [focused unit and integration test commands](development/testing.md#focused-commands).
+See [validation and review](../CONTRIBUTING.md#validation-and-review) for when to run the full quality pipeline.
 
 ## Integration Test Logs and Reports
 
