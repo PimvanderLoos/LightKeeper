@@ -24,8 +24,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
 class SpigotServerProviderTest
 {
@@ -143,8 +142,58 @@ class SpigotServerProviderTest
         provider.runCreateBaseServerJar();
 
         // verify
+        assertThat(SPIGOT_BUILD_METADATA.buildToolsSha256()).isNull();
         assertThat(provider.jarCacheFileForTests()).isRegularFile();
         assertThat(provider.jarCacheFileForTests().getFileName().toString()).isEqualTo("spigot-1.21.11.jar");
+    }
+
+    @Test
+    void createBaseServerJar_shouldBuildAndCopySpigotJarWhenChecksumMatches(@TempDir Path tempDirectory)
+        throws Exception
+    {
+        // setup
+        final Path successfulBuildToolsJar = createFakeBuildToolsJar(tempDirectory, false);
+        final String expectedSha256 = HashUtil.sha256(successfulBuildToolsJar);
+        final SpigotBuildMetadata metadata = new SpigotBuildMetadata(
+            "1.21.11",
+            URI.create("https://example.com/BuildTools.jar"),
+            "buildtools-identity",
+            expectedSha256
+        );
+        final TestSpigotJarProvider provider = createJarProvider(tempDirectory, metadata, successfulBuildToolsJar);
+
+        // execute
+        provider.runCreateBaseServerJar();
+
+        // verify
+        assertThat(provider.jarCacheFileForTests()).isRegularFile();
+        assertThat(provider.jarCacheFileForTests().getFileName().toString()).isEqualTo("spigot-1.21.11.jar");
+    }
+
+    @Test
+    void createBaseServerJar_shouldThrowExceptionWithoutRunningBuildToolsWhenChecksumDoesNotMatch(
+        @TempDir Path tempDirectory)
+        throws Exception
+    {
+        // setup
+        final Path successfulBuildToolsJar = createFakeBuildToolsJar(tempDirectory, false);
+        final SpigotBuildMetadata metadata = new SpigotBuildMetadata(
+            "1.21.11",
+            URI.create("https://example.com/BuildTools.jar"),
+            "buildtools-identity",
+            "0000000000000000000000000000000000000000000000000000000000000000"
+        );
+        final TestSpigotJarProvider provider = createJarProvider(tempDirectory, metadata, successfulBuildToolsJar);
+
+        // execute
+        final var thrown = assertThatThrownBy(provider::runCreateBaseServerJar);
+
+        // verify
+        thrown.isInstanceOf(ProvisioningException.class)
+            .hasMessageContaining("Checksum mismatch for downloaded BuildTools jar");
+
+        assertThat(provider.jarCacheDirectoryForTests().resolve("buildtools-work")).doesNotExist();
+        assertThat(provider.jarCacheFileForTests()).doesNotExist();
     }
 
     @Test
@@ -238,6 +287,14 @@ class SpigotServerProviderTest
 
     private TestSpigotJarProvider createJarProvider(Path tempDirectory, Path buildToolsJar)
     {
+        return createJarProvider(tempDirectory, SPIGOT_BUILD_METADATA, buildToolsJar);
+    }
+
+    private TestSpigotJarProvider createJarProvider(
+        Path tempDirectory,
+        SpigotBuildMetadata metadata,
+        Path buildToolsJar)
+    {
         final System.Logger log = System.getLogger("LightKeeper.Tests");
         final ServerSpecification serverSpecification = new ServerSpecification(
             "1.21.11",
@@ -265,7 +322,7 @@ class SpigotServerProviderTest
             "embedded-agent"
         );
 
-        return new TestSpigotJarProvider(log, serverSpecification, SPIGOT_BUILD_METADATA, buildToolsJar);
+        return new TestSpigotJarProvider(log, serverSpecification, metadata, buildToolsJar);
     }
 
     private static String resolveEmbeddedAgentSha256()
@@ -488,6 +545,11 @@ class SpigotServerProviderTest
             throws ProvisioningException
         {
             createBaseServerJar();
+        }
+
+        private Path jarCacheDirectoryForTests()
+        {
+            return jarCacheDirectory();
         }
 
         private Path jarCacheFileForTests()
