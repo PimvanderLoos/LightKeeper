@@ -74,6 +74,13 @@
     </section>
 
     <section class="panel">
+        <h2>Why does Spigot contact GitHub when my build is cached?</h2>
+        <p>LightKeeper checks the latest BuildTools release before looking up the compiled Spigot JAR.
+            If GitHub reports a rate limit, <a href="github-actions.html#buildtools">pass the built-in token to Maven</a>.
+            See the <a href="github-actions.html#caching">cache guide</a> to check which files were reused.</p>
+    </section>
+
+    <section class="panel">
         <h2>Can I supply a custom world folder?</h2>
         <p>Yes. Configure a world with <code>sourceType=folder</code> and a local <code>sourcePath</code>.</p>
     </section>

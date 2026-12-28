@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080f14">
+    <title>LightKeeper - GitHub Actions</title>
+    <meta name="description" content="Run LightKeeper tests on GitHub Actions, cache Paper, Spigot and plugin downloads, and collect failure reports.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/styles.css">
+    <script defer src="assets/main.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="site-kicker"><span class="status-dot" aria-hidden="true"></span> LightKeeper / Open-source Minecraft plugin testing</div>
+<header class="site-header">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 32 36" aria-hidden="true"><path d="M19 1h9v9h-9zM10 12h9v9h-9zM21 13h7v7h-7zM2 24h8v9H2zM12 23h7v7h-7z"/></svg>LightKeeper</a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu <span aria-hidden="true">☰</span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+        <a href="getting-started.html">Getting Started</a>
+        <a href="features.html">Features</a>
+        <a href="ide-testing.html">IDE Setup</a>
+        <a href="javadoc/">API Reference</a>
+        <a class="nav-github" href="https://github.com/PimvanderLoos/LightKeeper">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+</header>
+
+<main id="main" class="docs-main">
+    <p class="version-note">These guides describe the current master build. Select a release in the <a href="javadoc/">API Reference</a> for released APIs.</p>
+    <section class="guide-hero">
+        <p class="eyebrow">GitHub Actions</p>
+        <h1>Run your plugin tests on GitHub Actions.</h1>
+        <p class="lead">If <code>mvn verify</code> already runs your tests locally, use the same command in CI.
+            Otherwise, finish <a href="getting-started.html#add-to-your-plugin">Getting Started</a> first.</p>
+        <p><a href="#workflow">Workflow</a> · <a href="#buildtools">Spigot and tokens</a> ·
+            <a href="#caching">Caching</a> · <a href="#plugins">Plugin downloads</a> ·
+            <a href="#reports">Failure reports</a></p>
+    </section>
+
+    <section class="panel" id="workflow">
+        <h2>1. Add the workflow</h2>
+        <p>Save this as <code>.github/workflows/lightkeeper.yml</code> in your plugin repository.
+            It runs on pushes and pull requests using the server selected in your <code>pom.xml</code>.</p>
+        <pre aria-label="GitHub Actions workflow"><code data-language="yaml">name: LightKeeper tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run integration tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: mvn --batch-mode --no-transfer-progress verify</code></pre>
+        <p>Use Java 25 for Minecraft 26.3. For a <a href="configuration.html#target">separate test module</a>,
+            add <code>-pl :e2e -am</code> before <code>verify</code>, replacing <code>e2e</code> with your test module's artifact ID.</p>
+        <p>Push the file and open <strong>Actions → LightKeeper tests → test</strong>.
+            Check the Failsafe summary for your integration tests and look for <code>BUILD SUCCESS</code>.</p>
+    </section>
+
+    <section class="panel" id="buildtools">
+        <h2>2. Give Spigot access to the GitHub API</h2>
+        <p>The workflow above already passes GitHub's <a href="https://docs.github.com/en/actions/tutorials/authenticate-with-github_token">built-in token</a>
+            to the Maven step. You do not need to create a secret. For a Paper-only build you can omit that
+            <code>env</code> block.</p>
+        <p>Spigot preparation looks up the latest BuildTools release through the GitHub API.
+            It needs the release identity to check the cache, even when the Spigot JAR is already there.
+            Authenticating this request raises the <a href="https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api">API rate limit</a>.</p>
+        <p>LightKeeper reads <code>GITHUB_TOKEN</code> first. If it is unset or blank, LightKeeper tries
+            <code>GH_TOKEN</code>. With neither set, it makes an anonymous request.
+            A rejected token does not trigger a retry with the other variable.</p>
+        <p>LightKeeper sends the token only to the BuildTools metadata API. It drops the header if a redirect changes the host, scheme or port.
+            It downloads <code>BuildTools.jar</code> separately and verifies the SHA-256 digest when available.</p>
+    </section>
+
+    <section class="panel" id="caching">
+        <h2>3. Reuse server builds and downloads</h2>
+        <p>With the default paths, <a href="https://github.com/actions/setup-java/blob/v6.3.0/docs/advanced-usage.md#ensuring-the-maven-cache-is-complete-plugin-dependencies"><code>cache: maven</code></a>
+            covers <code>~/.m2/repository</code>. This includes Maven dependencies and three LightKeeper
+            directories under <code>nl/pim16aap2/lightkeeper/cache/</code>.</p>
+        <ul>
+            <li><code>jars/</code> holds Paper downloads, BuildTools files and compiled Spigot JARs.</li>
+            <li><code>server/</code> holds prepared base servers so later runs can skip initial startup work.</li>
+            <li><code>plugins/</code> holds plugin JARs downloaded by URL or from Modrinth.</li>
+        </ul>
+        <p>Run the workflow again and search the Maven log for <code>Reusing server JAR cache</code>,
+            <code>Reusing prepared base-server cache</code> or <code>Reusing cached plugin artifact</code>.
+            LightKeeper still checks versions and expiry and packages your current plugin.</p>
+        <details id="separate-cache">
+            <summary>Optional — keep the LightKeeper cache across POM changes</summary>
+            <p>A changed POM can invalidate the Maven cache. If rebuilding Spigot is expensive, keep
+                <code>cache: maven</code> for dependencies and replace the entire <strong>Run integration tests</strong>
+                step above with these three steps. They place LightKeeper files outside the Maven cache.</p>
+            <pre aria-label="separate LightKeeper cache steps"><code data-language="yaml">      - name: Choose a weekly cache key
+        id: period
+        run: echo "week=$(date -u +%G-%V)" &gt;&gt; "$GITHUB_OUTPUT"
+
+      - name: Restore LightKeeper files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lightkeeper-cache
+          key: lk-${{ runner.os }}-${{ runner.arch }}-jdk21-${{ steps.period.outputs.week }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            lk-${{ runner.os }}-${{ runner.arch }}-jdk21-
+
+      - name: Run integration tests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
+        run: |
+          mvn --batch-mode --no-transfer-progress \
+            -Dlightkeeper.jarCacheDirectoryRoot="$LK_CACHE/jars" \
+            -Dlightkeeper.baseServerCacheDirectoryRoot="$LK_CACHE/server" \
+            -Dlightkeeper.pluginArtifactCacheDirectoryRoot="$LK_CACHE/plugins" \
+            verify</code></pre>
+            <p>GitHub <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching">keeps exact cache entries immutable</a>.
+                A new week or POM change creates a new key. The prefix restores the most recent matching files.
+                A successful job can then save refreshed files under the new key.
+                Change <code>jdk21</code> in both keys if you change Java versions.</p>
+            <p>If separate jobs run Paper and Spigot, add the platform to both keys so each job saves its own files.
+                Never put credentials or private downloads in a cache accessible to untrusted pull requests.</p>
+        </details>
+    </section>
+
+    <section class="panel" id="plugins">
+        <h2>4. Download plugin dependencies</h2>
+        <p>For public releases, use a fixed URL and SHA-256 in your POM as in the
+            <a href="getting-started.html#extra-plugins">Vault example</a>.
+            LightKeeper does not send the BuildTools token to plugin URLs.</p>
+        <p>For a private release, download the JAR in a separate trusted step before Maven.
+            Give only that step read access to the source repository, check the checksum and place the JAR in
+            <code>src/test/lightkeeper/plugins/</code> in the test module.
+            The <a href="https://docs.github.com/en/actions/concepts/security/github_token">built-in token</a>
+            is scoped to the workflow repository.</p>
+    </section>
+
+    <section class="panel" id="reports">
+        <h2>5. Keep reports when a test fails</h2>
+        <p>Optionally append this step after Maven under <code>jobs.test.steps</code>.
+            It uploads selected reports and logs for three days. Check that your plugins keep secrets out of logs.</p>
+        <pre aria-label="failure report upload step"><code data-language="yaml">      - name: Upload test reports and server logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightkeeper-reports-${{ github.run_attempt }}
+          retention-days: 3
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: |
+            **/target/failsafe-reports/*.txt
+            **/target/lightkeeper-reports/**/index.html
+            **/target/lightkeeper-reports/**/server-output.log
+            **/lightkeeper-diagnostics/bundle-*/index.html
+            **/lightkeeper-diagnostics/bundle-*/failure.txt
+            **/lightkeeper-diagnostics/bundle-*/server-output.log</code></pre>
+        <p>Download the artifact from the workflow run and open the relevant <code>index.html</code>.
+            <code>include-hidden-files</code> lets the uploader find diagnostics inside hidden test sessions.
+            Keep the file patterns narrow to avoid uploading runtime manifests or credentials.
+            See <a href="ide-testing.html#progress-and-reports">report locations</a>.</p>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <p>LightKeeper <span aria-hidden="true">/</span> Open-source Minecraft plugin testing</p>
+    <nav aria-label="Footer navigation">
+        <a href="getting-started.html">Guides</a>
+        <a href="ide-testing.html">IDE Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="faq.html">FAQ</a>
+        <a href="javadoc/">API versions <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/PimvanderLoos/LightKeeper">GitHub <span aria-hidden="true">↗</span></a>
+        <a href="LICENSE">License</a>
+    </nav>
+</footer>
+</body>
+</html>

@@ -44,9 +44,21 @@ try {
     assert.match(vault, /<pluginUnderTest\/>\s*<plugins>/);
     assert.match(vault, /<sha256>[a-f0-9]{64}<\/sha256>/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Getting Started overflow');
+
+    await page.getByRole('link', {name: 'Run tests on GitHub Actions and cache server downloads'}).click();
+    await page.getByRole('button', {name: 'Copy GitHub Actions workflow'}).click();
+    const workflow = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(workflow.includes('GITHUB_TOKEN: ${{ github.token }}'));
+    assert.match(workflow, /cache: maven/);
+    await page.locator('#separate-cache summary').click();
+    await page.getByRole('button', {name: 'Copy separate LightKeeper cache steps'}).click();
+    const cache = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(cache.startsWith('      - name:'), 'Preserve step indentation when pasting under jobs.test.steps');
+    assert.ok(cache.includes('>> "$GITHUB_OUTPUT"'));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'GitHub Actions overflow');
     assert.deepEqual(errors, []);
     await context.close();
-    console.log('PASS Chromium: both layouts, copy after input blur, invalid input/recovery, mobile quickstart and Vault copy');
+    console.log('PASS Chromium: both layouts, copy after input blur, invalid input/recovery, mobile quickstart, Vault and workflow copy');
 } finally {
     await browser.close();
 }
