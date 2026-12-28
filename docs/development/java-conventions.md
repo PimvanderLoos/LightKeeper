@@ -3,6 +3,20 @@
 Apply review feedback throughout the changed code. Leave unrelated formatting alone. When older examples disagree,
 follow these conventions for new code. See [testing](testing.md) for JUnit and Mockito practices.
 
+## Static analysis
+
+Three automated gates enforce Java quality in CI:
+
+- **Checkstyle** — rules in [checkstyle.xml](../../coderules/checkstyle.xml), with suppressions in
+  [checkstyle-suppressions.xml](../../coderules/checkstyle-suppressions.xml) and
+  [checkstyle-file-suppressions.xml](../../coderules/checkstyle-file-suppressions.xml). Runs in `verify`.
+- **PMD** — ruleset in [pmd-ruleset.xml](../../coderules/pmd-ruleset.xml). Runs in `verify`.
+- **ErrorProne and NullAway** — enabled with `-Perrorprone` in [pom.xml](../../pom.xml). NullAway checks
+  `nl.pim16aap2` packages using JSpecify `@Nullable`; suppress with `@SuppressWarnings("NullAway")` only when
+  flow analysis cannot prove non-nullness.
+
+See [focused commands](testing.md#focused-commands) to run these gates on a single module without the full pipeline.
+
 ## Design and naming
 
 - Document classes, fields and public methods. Give each package a `package-info.java` summary covering its purpose,

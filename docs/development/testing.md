@@ -62,6 +62,15 @@ actually ran, especially when using this flag.
 mvn -pl lightkeeper-provisioning -am -Dtest=ServerSessionTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
+The `test` phase skips Checkstyle, PMD and ErrorProne/NullAway (`verify` runs Checkstyle and PMD, while
+`-Perrorprone` enables ErrorProne and NullAway; see [static analysis](java-conventions.md#static-analysis)).
+Include them when validating Java changes on a focused module:
+
+```sh
+mvn -pl lightkeeper-provisioning -am -Perrorprone -Dtest=ServerSessionTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test checkstyle:check pmd:check
+```
+
 For a live integration test, `-Dit.test` selects Failsafe tests only. Select the affected upstream unit tests
 separately with `-Dtest` to avoid running every unit test in the reactor.
 
