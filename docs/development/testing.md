@@ -22,9 +22,12 @@ inputs for new functionality. Aim for at least 80% unit coverage where practical
 - **Full-login players** — use [FullLoginItSupport][] in full-login integration tests for `offlineUuid`,
   `playerPosition`, `assertPositionCloseTo` and `eventsWithPlayerRef`. See [LightkeeperFullLoginSessionIT][].
   Ordinary synthetic spawn skips the full login handshake. Choose it when login behavior is irrelevant.
-- **Server reuse** — ordinary methods share a process in a class. See [LightkeeperSharedLifecycleIT][].
-  [FreshServer][] starts a new process for each annotated method. The class session keeps its world and plugin
-  data. For clean inputs between classes, exercise discovered sessions as in consumer scenario A15.
+- **Server reuse** — unannotated classes remain isolated per class and share one process across ordinary methods.
+  See [LightkeeperSharedLifecycleIT][]. Annotate compatible sequential test classes with [ReusableServer][] to reuse
+  one launch-scoped running server process across classes; see [LightkeeperReusableServerIT][]. Method-only
+  [FreshServer][] starts a new process for the annotated method (retaining the class session world in unannotated
+  classes, or using an isolated fresh process and session without disturbing the shared server inside
+  `@ReusableServer` classes). For clean inputs between classes, exercise discovered sessions as in consumer scenario A15.
 - **Test boundaries** — separate independent outcomes. Combine scenarios when they form one behavior or when
   you measured more than about one second of extra overhead per test. Avoid cross-method state dependencies.
 
@@ -110,7 +113,9 @@ For another release, consult [CI](../../.github/workflows/build.yml) for the ser
 [FullLoginItSupport]: ../../lightkeeper-integration-tests/src/test/java/nl/pim16aap2/lightkeeper/maven/test/FullLoginItSupport.java
 [LightkeeperFullLoginSessionIT]: ../../lightkeeper-integration-tests/src/test/java/nl/pim16aap2/lightkeeper/maven/test/LightkeeperFullLoginSessionIT.java
 [LightkeeperSharedLifecycleIT]: ../../lightkeeper-integration-tests/src/test/java/nl/pim16aap2/lightkeeper/maven/test/LightkeeperSharedLifecycleIT.java
+[LightkeeperReusableServerIT]: ../../lightkeeper-integration-tests/src/test/java/nl/pim16aap2/lightkeeper/maven/test/LightkeeperReusableServerIT.java
 [FreshServer]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/FreshServer.java
+[ReusableServer]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/ReusableServer.java
 [LightkeeperAssertions]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/assertions/LightkeeperAssertions.java
 [MaterialKeys]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/MaterialKeys.java
 [MenuItemSnapshot]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/MenuItemSnapshot.java

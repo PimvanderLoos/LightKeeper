@@ -13,7 +13,9 @@ The starter is a **test dependency** supplying the JUnit/framework API and engin
 `lock-build` before producer writes and `prepare-server` after packaging. A reactor inherits the lock goal
 from its parent; only the test module binds preparation and declares/selects its producer dependency.
 The examples deliberately use real resource filtering, Shade relocation and an Assembly replacement main JAR.
-`FreshSessionIT` demonstrates that process restarts preserve class-owned world data; another class starts clean.
+`FreshSessionIT` demonstrates that a method-level `@FreshServer` restart preserves class-owned world data,
+`ReusableSessionFirstIT` and `ReusableSessionSecondIT` opt into sharing one launch-scoped server via `@ReusableServer`,
+and `IndependentSessionIT` starts clean.
 
 Run the automated source-freshness regressions against locally installed SDK artifacts:
 

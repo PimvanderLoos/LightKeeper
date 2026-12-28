@@ -40,9 +40,10 @@ re-evaluates the current POM, performs compilation/filtering/packaging and prepa
 holds the selected modules' output leases through packaging, immutable capture and successful Maven exit. JUnit accepts only its own unique export
 after a successful build; build failures never fall back to an old runtime.
 
-Preparation runs once per selected module/variant within a JUnit launch. Multiple test classes share immutable inputs,
-then copy them into separate mutable class sessions. Separate launches serialize producer preparation and may run
-Minecraft concurrently afterwards. Shared server caches also use kernel leases through rebuild, pruning and copying.
+Preparation runs once per selected module/variant within a JUnit launch. Multiple test classes share immutable inputs
+and by default copy them into separate mutable class sessions; classes annotated with `@ReusableServer` share one
+launch-scoped running server session per compatible runtime. Separate launches serialize producer preparation and may
+run Minecraft concurrently afterwards. Shared server caches also use kernel leases through rebuild, pruning and copying.
 
 Deleted source/resource outputs are refreshed before Maven rebuilds changed production inputs, so a deleted resource
 cannot survive silently in `target/classes`. Unchanged inputs retain incremental output. This refresh leaves test
@@ -73,9 +74,19 @@ child if the test JVM dies.
 
 ## Session lifecycle and explicit overrides
 
-Ordinary methods share one server process within their class. `@FreshServer` creates a new process against the same
-class session, retaining worlds and plugin data. `framework.server().restart()` retains that data too. Independent
-classes/launches start from unchanged prepared inputs, with independent copied JARs, sockets, tokens and runtime ports.
+By default, each test class is isolated with its own server process and session. Ordinary methods share one server
+process within their class. Method-level `@FreshServer` creates a new process against the same class session, retaining
+worlds and plugin data. `framework.server().restart()` retains that data too. Independent unannotated classes and
+separate launches start from unchanged prepared inputs, with independent copied JARs, sockets, tokens and runtime ports.
+
+Annotate compatible test classes with `@ReusableServer` to opt into sharing one launch-scoped running server process
+(and its private session) across `@ReusableServer` classes using the same prepared runtime or explicit manifest within
+a JUnit launch. Method-scoped and class-scoped synthetic players as well as captured server errors are cleaned up
+between methods and classes, and the shared server stops when the JUnit launch finishes. Because `@ReusableServer`
+classes share live world and server state, reserve it for sequential, well-behaved test classes and keep parallel or
+destructive lifecycle tests unannotated. A `@FreshServer` method inside a `@ReusableServer` class starts its own
+isolated fresh server process and session without stopping or polluting the shared reusable server.
+
 Maven acquires all selected module leases in canonical path order and retains them until its JVM exits. Root and
 submodule entry points therefore coordinate the same output files, including with Maven `-T` and several IT modules.
 Another cooperating build with overlapping modules can wait through Maven IT execution; this preserves the current
@@ -83,16 +94,20 @@ invocation's artifacts for every later snapshot. A direct JUnit preparation chil
 its runtime session holds no producer locks. Cache leases are released after copying. The current-build bridge
 supports the standard Maven CLI/wrapper process, rather than a persistent daemon or embedded multi-invocation JVM.
 
-Successful `.lightkeeper/sessions/` directories are removed after the process stops. Failed sessions remain for
-diagnosis; framework diagnostics are written under `target/lightkeeper-reports/`. Native launch snapshots and metadata
-are removed when the JUnit launch closes. Normal Maven snapshots survive the invocation's Failsafe forks and are
-removed at Maven exit. A hard-killed build can leave diagnostic/generated files behind, but its kernel locks expire
-with the owning process and those files never authorize reuse by a later native launch.
+Successful `.lightkeeper/sessions/` directories (for both class sessions and launch-scoped reusable sessions) are
+removed after the process stops. Failed sessions remain for diagnosis; framework diagnostics are written under
+`target/lightkeeper-reports/`. Native launch snapshots and metadata are removed when the JUnit launch closes. Normal
+Maven snapshots survive the invocation's Failsafe forks and are removed at Maven exit. A hard-killed build can leave
+diagnostic/generated files behind, but its kernel locks expire with the owning process and those files never authorize
+reuse by a later native launch.
 
 `-Dlightkeeper.runtimeManifestPath=/absolute/path/runtime-manifest.json` and `Lightkeeper.start(Path)` remain
-authoritative. They bypass discovery and producer builds, retain direct control over the existing server directory,
-and support deliberate state reuse. Invalid explicit paths fail immediately. Maven's effective custom test-output
-path is supported through an ownership anchor; unrelated custom IDE output paths require an explicit manifest.
+authoritative. They bypass discovery and producer builds, retain direct control over the existing server directory for
+unannotated classes and direct `Lightkeeper.start(...)` calls, and support deliberate state reuse. `@ReusableServer`
+classes (and `@FreshServer` methods inside them) running with an explicit manifest materialize a launch-scoped snapshot
+and private session outside that server directory so they do not lock or collide with unannotated classes. Invalid
+explicit paths fail immediately. Maven's effective custom test-output path is supported through an ownership anchor;
+unrelated custom IDE output paths require an explicit manifest.
 
 ## Troubleshooting and migration
 
