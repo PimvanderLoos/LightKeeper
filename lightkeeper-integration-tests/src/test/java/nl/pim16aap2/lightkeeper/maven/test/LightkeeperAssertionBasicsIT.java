@@ -2,6 +2,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -12,6 +13,7 @@ import static org.assertj.core.api.Assertions.*;
  * Validates plugin, effective-permission, and menu assertions against both provisioned server platforms.
  */
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperAssertionBasicsIT
 {
     /** Fixture plugin installed by the integration-test provisioner. */

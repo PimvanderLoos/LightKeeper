@@ -77,8 +77,9 @@ public interface IServerControl
      *
      * <p>All fixtures created before the crash are invalidated: player and world handles obtained earlier no
      * longer refer to live server state. In shared-server mode the server must be started again via {@link #start()} or
-     * {@link #restart()} before the next test method runs, otherwise that method fails fast; annotate the test with
-     * {@code @FreshServer} to receive a new server per method instead.
+     * {@link #restart()} before the next test method runs, otherwise that method fails fast; annotate the test method
+     * with {@code @FreshServer} to receive a fresh server process instead, and avoid {@link ReusableServer} on classes
+     * that stop or crash the server.
      */
     void crash();
 
@@ -133,10 +134,10 @@ public interface IServerControl
      * {@code onEnable}). Failures inside the logging system itself (reported via Log4j's status logger) and stack
      * traces written to the server process's raw stderr file descriptor are captured as well.
      *
-     * <p>In shared-server mode the capture buffer is cleared automatically at the end of every test method, so
-     * each test observes only the errors of its own window; the first test's window also covers server boot. Known
-     * gaps: exceptions that are caught and never logged are invisible, as are log events emitted before the agent
-     * plugin loads (use {@link #output()} for pre-boot inspection).
+     * <p>In shared-server mode the capture buffer is cleared automatically at the end of every test method (and at the
+     * end of every {@link ReusableServer} class), so each test observes only the errors of its own window; the first
+     * test's window also covers server boot. Known gaps: exceptions that are caught and never logged are invisible, as
+     * are log events emitted before the agent plugin loads (use {@link #output()} for pre-boot inspection).
      *
      * @return A handle exposing the captured server errors.
      */

@@ -15,8 +15,9 @@ looking for a Maven module plan. This distinction determines which code ran and 
 | Direct JUnit or IDE with discovery | The same preparation code invokes Maven for current saved inputs. [RuntimePreparation][] shares success or failure for this launch. See [What runs at launch](../ide-testing.md#what-runs-at-launch). |
 
 For automatic discovery, Maven owns packaging, provisioning captures stopped inputs, and JUnit owns a private
-mutable session per class. A process restart preserves session files. See [LightkeeperExtension][] for cleanup
-and diagnostics, including how explicit manifests differ.
+mutable session per class by default (or one launch-scoped session across opt-in `@ReusableServer` classes). A process
+restart preserves session files, while method-level `@FreshServer` inside `@ReusableServer` uses its own isolated
+session. See [LightkeeperExtension][] for cleanup and diagnostics, including how explicit manifests differ.
 
 **Two classes are named MinecraftServerProcess.** For a hang preparing a base server, use
 [the provisioning process][provisioning-MinecraftServerProcess]. For a test server that leaks after JUnit exits,

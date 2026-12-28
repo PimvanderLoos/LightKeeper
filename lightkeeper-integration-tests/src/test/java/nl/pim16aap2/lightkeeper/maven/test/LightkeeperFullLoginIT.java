@@ -3,6 +3,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 import nl.pim16aap2.lightkeeper.framework.BlockPos;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -19,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * default legacy-spawn path against regressions from the driver's introduction.
  */
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperFullLoginIT
 {
     private static UUID offlineUuid(String name)

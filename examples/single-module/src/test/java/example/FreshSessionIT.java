@@ -12,8 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.assertj.core.api.Assertions.*;
 
-/** Restarts the process per method while retaining the owning class's private world. */
-@FreshServer
+/** Restarts the process for a {@link FreshServer} method while retaining the owning class's private world. */
 @ExtendWith(LightkeeperExtension.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class FreshSessionIT
@@ -35,6 +34,7 @@ class FreshSessionIT
 
     @Test
     @Order(2)
+    @FreshServer
     void secondMethod_shouldKeepClassWorldStateAcrossFreshProcessAndRestart(ILightkeeperFramework framework)
     {
         // setup

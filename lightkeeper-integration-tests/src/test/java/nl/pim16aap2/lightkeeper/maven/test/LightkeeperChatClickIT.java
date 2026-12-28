@@ -4,6 +4,7 @@ import nl.pim16aap2.lightkeeper.framework.ChatComponentSnapshot;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
 import nl.pim16aap2.lightkeeper.framework.PlayerHandle;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.framework.WorldHandle;
 import nl.pim16aap2.lightkeeper.protocol.CommandSource;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.eventually;
 
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperChatClickIT
 {
     @Test

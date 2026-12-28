@@ -2,6 +2,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -10,6 +11,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Verifies shared live/frozen menu, inventory and message assertions on Paper and Spigot. */
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperItemAssertionsIT
 {
     @Test
