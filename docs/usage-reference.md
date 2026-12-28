@@ -169,7 +169,12 @@ defaults).
 
 ## World and Plugin Provisioning
 
-`prepare-server` supports custom worlds and plugins in plugin configuration:
+In your `pom.xml`, put these options inside the `<configuration>` of `lightkeeper-maven-plugin`, alongside
+`<executions>`. Use only the entries you need. Extra JARs in `src/test/lightkeeper/plugins/` and files in
+`src/test/lightkeeper/config/` are discovered automatically.
+
+When you list extra plugins explicitly, include `<pluginUnderTest/>` alongside `<plugins>` to install the current
+module's JAR too. In a separate test module, keep your [existing producer selection](../examples/reactor/e2e/pom.xml).
 
 ```xml
 
@@ -215,8 +220,8 @@ defaults).
 
 ### Example: Testing with Vault on Paper
 
-Vault publishes runtime plugin jars through GitHub releases rather than Modrinth. Pin the release URL and SHA-256 so CI
-uses a reproducible artifact; update both values when Vault publishes a newer release.
+Merge these properties into the project's `<properties>` and the settings into the LightKeeper Maven plugin's
+`<configuration>`. The URL selects a specific Vault release. Update the SHA-256 checksum when you change the JAR.
 
 ```xml
 
@@ -293,14 +298,28 @@ and assign their own server and query ports. Full-login bots use IPv4 loopback e
 - Start retries reuse the prepared artifacts; failed starts do not force a full re-download/rebuild unless explicitly
   configured via force flags.
 
-GitHub Actions can cache URL and Modrinth plugin downloads separately from the normal Maven cache:
+### GitHub Actions
+
+Start with the [copyable workflow](https://lightkeeper.pim16aap2.nl/github-actions.html#workflow).
+With the default paths, setting `cache: maven` in `actions/setup-java` includes the LightKeeper cache under
+`~/.m2/repository/nl/pim16aap2/lightkeeper/cache/`. That covers Paper downloads and Spigot builds in `jars/`,
+prepared servers in `server/` and URL or Modrinth downloads in `plugins/`. To keep these across POM changes,
+[move all three directories outside the Maven cache](https://lightkeeper.pim16aap2.nl/github-actions.html#caching).
+
+Spigot uses GitHub's latest BuildTools release to identify the cached build. Pass the built-in token to the
+Maven step so this metadata lookup can use the authenticated API rate limit.
 
 ```yaml
-- uses: actions/cache@v4
-  with:
-    path: ~/.m2/repository/nl/pim16aap2/lightkeeper/cache/plugins
-    key: lightkeeper-plugin-cache-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+- name: Run integration tests
+  env:
+    GITHUB_TOKEN: ${{ github.token }}
+  run: mvn --batch-mode --no-transfer-progress verify
 ```
+
+If `GITHUB_TOKEN` is missing or blank, LightKeeper reads `GH_TOKEN`. If both are missing or blank, it queries
+GitHub anonymously. LightKeeper sends the token only to the original metadata endpoint and same-origin redirects.
+The BuildTools JAR and
+[plugin URL downloads](#example-testing-with-vault-on-paper) are separate requests without this token.
 
 ## Running Locally
 

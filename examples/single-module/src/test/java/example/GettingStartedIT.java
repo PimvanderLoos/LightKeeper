@@ -9,10 +9,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.assertThat;
 
-/** A complete first integration test; no commands or plugins from LightKeeper's internal fixtures are needed. */
+/** Check the plugin and a player interaction on a real server. */
 @ExtendWith(LightkeeperExtension.class)
 class GettingStartedIT
 {
+    @Test
+    void plugin_shouldBeEnabled(ILightkeeperFramework framework)
+    {
+        assertThat(framework).server()
+            .plugin("ConsumerPlugin")
+            .isEnabled();
+    }
+
     @Test
     void placeBlock_shouldUpdateWorld(ILightkeeperFramework framework)
     {

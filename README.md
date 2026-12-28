@@ -6,13 +6,13 @@ LightKeeper builds your actual plugin JAR, starts Minecraft with it installed, a
 commands, worlds and menus. It stops the server when the tests finish. Use it for behavior that needs the real
 server, alongside your ordinary unit tests.
 
-[Try a working project](#try-the-example) · [Add it to your plugin](#quick-start) ·
+[Run the example project](#run-the-example-project) · [Add LightKeeper to your plugin](#quick-start) ·
 [Website](https://lightkeeper.pim16aap2.nl/) · [API reference](https://lightkeeper.pim16aap2.nl/javadoc/)
 
-## Try the example
+## Run the example project
 
-You need Java 21, Maven 3.9+ and network access. Linux is exercised in CI; macOS is recommended for its Unix-domain
-socket transport. Native Windows execution is not yet verified. The default server is Paper 1.21.11 for this SDK.
+Use Java 21+, Maven 3.9+ and an internet connection. We recommend Linux or macOS. Native Windows is untested.
+The example builds its own plugin and runs two tests on Paper 1.21.11. You can run it without building LightKeeper.
 
 ```sh
 git clone https://github.com/PimvanderLoos/LightKeeper.git
@@ -20,24 +20,19 @@ cd LightKeeper
 mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify
 ```
 
-The example is an independent plugin project. You do not need to build or install the LightKeeper repository first.
-It resolves the published SDK, packages its plugin, starts Paper and runs the test below. Success ends with
-`Tests run: 1, Failures: 0, Errors: 0` for `GettingStartedIT` and `BUILD SUCCESS`. The first run downloads/prepares
-server files; subsequent runs reuse caches. Download and startup times depend on your machine and connection.
+Look for `Tests run: 2, Failures: 0, Errors: 0` for `GettingStartedIT` and `BUILD SUCCESS`.
+The first run downloads server files. Later runs reuse the cache.
 
 ## Quick start
 
-Prefer setup for your project layout? Use the [website configurator](https://pimvanderloos.github.io/LightKeeper/setup.html).
-After adding the plugin, `mvn lightkeeper:doctor` checks effective setup without starting Minecraft or changing project files.
+These steps put tests in the same Maven module as your plugin. Keep your existing API dependencies and packaging.
+Your JAR must include `plugin.yml` or `paper-plugin.yml`. For a separate test module, follow the
+[multi-module example](examples/reactor/README.md) or use the [setup configurator](https://lightkeeper.pim16aap2.nl/setup.html).
 
-Keep your production API dependencies and packaging. Add the following to an existing Maven plugin project that
-produces a JAR with `plugin.yml` or `paper-plugin.yml`. For a separate E2E module, use the
-[test-module example](examples/reactor/README.md) instead.
+### 1. Add LightKeeper to your project
 
-### 1. Add the test dependency
-
-Use **both** LightKeeper artifacts. The **starter** supplies the JUnit engine, test API and assertions on your test
-classpath. The **Maven plugin** prepares the real plugin/server inputs during your build.
+Merge these sections into your plugin's `pom.xml` under `<project>`. If a section already exists, add only its
+contents. The starter provides JUnit, the LightKeeper test API and assertions.
 
 ```xml
 <properties>
@@ -65,52 +60,72 @@ classpath. The **Maven plugin** prepares the real plugin/server inputs during yo
 </dependencies>
 ```
 
-### 2. Bind preparation and Failsafe
+### 2. Add the LightKeeper Maven plugin
+
+Add this plugin inside `<build><plugins>` in the same POM. It prepares a Paper server with your packaged plugin.
 
 ```xml
-<build>
-    <plugins>
-        <plugin>
-            <groupId>nl.pim16aap2.lightkeeper</groupId>
-            <artifactId>lightkeeper-maven-plugin</artifactId>
-            <version>${lightkeeper.version}</version>
-            <executions>
-                <execution>
-                    <goals>
-                        <goal>lock-build</goal>
-                        <goal>prepare-server</goal>
-                    </goals>
-                </execution>
-            </executions>
-        </plugin>
-        <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-failsafe-plugin</artifactId>
-            <version>3.6.1</version>
-            <configuration>
-                <failIfNoTests>true</failIfNoTests>
-            </configuration>
-            <executions>
-                <execution>
-                    <goals>
-                        <goal>integration-test</goal>
-                        <goal>verify</goal>
-                    </goals>
-                </execution>
-            </executions>
-        </plugin>
-    </plugins>
-</build>
+<plugin>
+    <groupId>nl.pim16aap2.lightkeeper</groupId>
+    <artifactId>lightkeeper-maven-plugin</artifactId>
+    <version>${lightkeeper.version}</version>
+    <configuration>
+        <!-- Optional settings from step 3 go here -->
+    </configuration>
+    <executions>
+        <execution>
+            <goals>
+                <goal>lock-build</goal>
+                <goal>prepare-server</goal>
+            </goals>
+        </execution>
+    </executions>
+</plugin>
 ```
 
-Paper, the supported Minecraft version, cache locations and the runtime agent are configured automatically.
-The selected plugin is your module's actual packaged artifact, including Shade/Assembly output. Installation does
-not require it to enable: tests of intentionally missing dependencies or load failures remain supported.
+### 3. Configure LightKeeper (optional)
 
-### 3. Copy the first test
+If Paper 1.21.11 and your plugin are enough, skip to step 4. Otherwise, add settings inside the
+`<configuration>` block from step 2. For example, to run Minecraft 26.3, use Java 25 and add this line.
 
-Save this complete example as `src/test/java/example/GettingStartedIT.java`. It checks that a synthetic player can
-place a block in the real server. It uses no commands from LightKeeper's internal test plugin.
+```xml
+<serverVersion>26.3</serverVersion>
+```
+
+LightKeeper does not download dependencies listed in `plugin.yml`. Put extra JARs in
+`src/test/lightkeeper/plugins/` and server files in `src/test/lightkeeper/config/`, or
+[download a plugin such as Vault by URL and SHA-256](docs/usage-reference.md#example-testing-with-vault-on-paper).
+With an explicit `<plugins>` list, include `<pluginUnderTest/>` alongside it to install your own plugin too.
+
+### 4. Configure Maven Failsafe
+
+Add Failsafe alongside the LightKeeper plugin under `<build><plugins>`. It runs your integration tests after
+Maven packages your plugin and LightKeeper prepares the server.
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-failsafe-plugin</artifactId>
+    <version>3.6.1</version>
+    <configuration>
+        <failIfNoTests>true</failIfNoTests>
+    </configuration>
+    <executions>
+        <execution>
+            <goals>
+                <goal>integration-test</goal>
+                <goal>verify</goal>
+            </goals>
+        </execution>
+    </executions>
+</plugin>
+```
+
+### 5. Write and run your first test
+
+Save this class as `src/test/java/example/GettingStartedIT.java`. Replace `ConsumerPlugin` with the
+`name` from your `plugin.yml` or `paper-plugin.yml`. The first test checks that the server enabled your plugin.
+The second checks that a simulated player can place a block.
 
 <!-- lightkeeper:first-test -->
 ```java
@@ -125,10 +140,18 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.assertThat;
 
-/** A complete first integration test; no commands or plugins from LightKeeper's internal fixtures are needed. */
+/** Check the plugin and a player interaction on a real server. */
 @ExtendWith(LightkeeperExtension.class)
 class GettingStartedIT
 {
+    @Test
+    void plugin_shouldBeEnabled(ILightkeeperFramework framework)
+    {
+        assertThat(framework).server()
+            .plugin("ConsumerPlugin")
+            .isEnabled();
+    }
+
     @Test
     void placeBlock_shouldUpdateWorld(ILightkeeperFramework framework)
     {
@@ -149,32 +172,20 @@ class GettingStartedIT
 ```
 <!-- /lightkeeper:first-test -->
 
-Run it once through Maven:
+Run the tests from your plugin module.
 
 ```sh
-mvn -Dit.test=GettingStartedIT verify
+mvn verify
 ```
 
-After that initial build, save production changes and run a JUnit class or method normally in your IDE. LightKeeper
-automatically packages the current production inputs before starting the server. No manifest VM options or IDE
-plugin are needed. See the [IDE guide](docs/ide-testing.md) for setup details and supported build context.
-
-Builds report their current phase and cache reuse. Failures link a readable `index.html` overview with the cause,
-next action and original logs; see [progress and reports](https://pimvanderloos.github.io/LightKeeper/ide-testing.html#progress-and-reports).
-
-## Test your plugin's behavior next
-
-The [standalone consumer](examples/single-module) includes a command returning values from its deployed Java code
-and filtered resources. Its `SourceFreshnessIT` asserts that response inside Minecraft. Edit the production message,
-run the test again and see the old expectation fail; update the expectation and it passes. The website includes
-[a short walkthrough](https://lightkeeper.pim16aap2.nl/getting-started.html#source-freshness-demo).
-
-For your own plugin, replace the example command with one it actually registers. Explicit extra plugins belong in
-`src/test/lightkeeper/plugins/`, with config overlays in `src/test/lightkeeper/config/`.
+Look for two passing tests in `GettingStartedIT` and `BUILD SUCCESS`. You can now save changes and
+[run a test directly from your IDE](docs/ide-testing.md). If setup fails, open the report linked in the build
+output or run `mvn lightkeeper:doctor` to check your configuration without starting Minecraft.
 
 ## Guides and reference
 
-- [Full setup and first test](https://lightkeeper.pim16aap2.nl/getting-started.html).
+- [Getting Started](https://lightkeeper.pim16aap2.nl/getting-started.html) and [configuration options](docs/usage-reference.md#world-and-plugin-provisioning).
+- [GitHub Actions workflow, caching and failure reports](https://lightkeeper.pim16aap2.nl/github-actions.html).
 - [Separate test modules, Shade and Assembly](examples/reactor/README.md).
 - [IDE runs, common setup failures and build settings](docs/ide-testing.md).
 - [Assertions, fixtures, configuration and module architecture](docs/usage-reference.md).
