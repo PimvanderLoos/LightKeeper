@@ -6,12 +6,16 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marker annotation that forces a fresh server lifecycle.
- * Each annotated method gets a new process. Discovered runtimes retain the same private class session,
- * including its world and plugin data; this annotation does not reset worlds between methods.
+ * Marker annotation that forces a fresh server process for an individual test method.
+ *
+ * <p>In an ordinary (unannotated) test class, each annotated method closes any active class-shared server process and
+ * starts a new process against the same class session, retaining its world and plugin data.
+ *
+ * <p>In a {@link ReusableServer}-annotated test class, each annotated method starts its own isolated fresh server
+ * process and session without stopping or polluting the launch-scoped reusable server.
  */
 @Retention(RetentionPolicy.RUNTIME)
-@Target({ElementType.TYPE, ElementType.METHOD})
+@Target(ElementType.METHOD)
 public @interface FreshServer
 {
 }

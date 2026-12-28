@@ -72,6 +72,11 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
      */
     private final AtomicBoolean serverDown = new AtomicBoolean(false);
     /**
+     * Whether a cleanup RPC (such as clearing server errors) failed, indicating the agent connection or server state
+     * can no longer be trusted for launch-scoped reuse.
+     */
+    private final AtomicBoolean cleanupBroken = new AtomicBoolean(false);
+    /**
      * Total-line-count watermark delimiting the raw stderr scan window; advanced on every
      * {@link #clearServerErrors()}.
      */
@@ -764,15 +769,49 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
         return failure;
     }
 
+    /**
+     * Reports whether this framework is still open and backed by a running, usable server process.
+     *
+     * @return {@code true} when this framework can safely be reused by another test class.
+     */
+    public boolean isHealthy()
+    {
+        return !closed.get() && !serverDown.get() && !cleanupBroken.get() && minecraftServerProcess.isRunning();
+    }
+
+    /**
+     * Begins a class-scoped synthetic-player tracking window for a reusable test class.
+     *
+     * @param classExecutionId
+     *     Unique JUnit identifier of the test class entering the shared server.
+     */
+    public void beginClassScope(String classExecutionId)
+    {
+        ensureOpen();
+        ensureServerUp();
+        playerScopeRegistry.beginClassScope(classExecutionId);
+    }
+
     public void beginMethodScope(String methodExecutionId)
     {
         ensureOpen();
-        if (serverDown.get())
-            throw new IllegalStateException(
-                "A previous test took down the shared Minecraft server via server().crash() or server().stop() "
-                    + "without starting it again. Call server().start() (or server().restart()) before the test "
-                    + "ends, or annotate the test with @FreshServer so each method receives a fresh server.");
+        ensureServerUp();
         playerScopeRegistry.beginMethodScope(methodExecutionId);
+    }
+
+    /**
+     * Begins a method-scoped synthetic-player tracking window bound to a specific reusable test class.
+     *
+     * @param classExecutionId
+     *     Unique JUnit identifier of the owning test class.
+     * @param methodExecutionId
+     *     Unique JUnit identifier of the test method.
+     */
+    public void beginMethodScope(String classExecutionId, String methodExecutionId)
+    {
+        ensureOpen();
+        ensureServerUp();
+        playerScopeRegistry.beginMethodScope(classExecutionId, methodExecutionId);
     }
 
     public void endMethodScope(String methodExecutionId)
@@ -783,7 +822,53 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
         // visible to the first test's assertions, and every later test only observes its own window. Skipped
         // while the server is down (crashed or stopped), when the agent connection is gone.
         if (!serverDown.get())
+        {
+            clearServerErrorsForScopeCleanup();
+        }
+    }
+
+    /**
+     * Cleans up class-scoped synthetic players and clears captured server errors when a reusable test class finishes.
+     *
+     * @param classExecutionId
+     *     Unique JUnit identifier of the finished test class.
+     */
+    public void endClassScope(String classExecutionId)
+    {
+        if (closed.get())
+        {
+            playerScopeRegistry.clearThreadScope();
+            return;
+        }
+        if (serverDown.get() || cleanupBroken.get() || !minecraftServerProcess.isRunning())
+        {
+            playerScopeRegistry.invalidateClassScope(classExecutionId);
+            return;
+        }
+        playerScopeRegistry.endClassScope(classExecutionId, agentClient::removePlayer);
+        clearServerErrorsForScopeCleanup();
+    }
+
+    private void ensureServerUp()
+    {
+        if (serverDown.get())
+            throw new IllegalStateException(
+                "A previous test took down the shared Minecraft server via server().crash() or server().stop() "
+                    + "without starting it again. Call server().start() (or server().restart()) before the test "
+                    + "ends, or annotate the test method with @FreshServer so it receives a fresh server.");
+    }
+
+    private void clearServerErrorsForScopeCleanup()
+    {
+        try
+        {
             clearServerErrors();
+        }
+        catch (RuntimeException exception)
+        {
+            cleanupBroken.set(true);
+            throw exception;
+        }
     }
 
     /**
@@ -820,6 +905,7 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
     void markServerUp()
     {
         serverDown.set(false);
+        cleanupBroken.set(false);
     }
 
     void ensureOpen()
