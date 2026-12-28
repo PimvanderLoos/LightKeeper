@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080f14">
+    <title>LightKeeper - Configuration</title>
+    <meta name="description" content="Configure the Minecraft server, plugin JARs, files and caches for LightKeeper Maven tests.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/styles.css">
+    <script defer src="assets/main.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="site-kicker"><span class="status-dot" aria-hidden="true"></span> LightKeeper / Open-source Minecraft plugin testing</div>
+<header class="site-header">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 32 36" aria-hidden="true"><path d="M19 1h9v9h-9zM10 12h9v9h-9zM21 13h7v7h-7zM2 24h8v9H2zM12 23h7v7h-7z"/></svg>LightKeeper</a>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu <span aria-hidden="true">☰</span></button>
+    <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+        <a href="getting-started.html">Getting Started</a>
+        <a href="features.html">Features</a>
+        <a href="ide-testing.html">IDE Setup</a>
+        <a href="javadoc/">API Reference</a>
+        <a class="nav-github" href="https://github.com/PimvanderLoos/LightKeeper">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+</header>
+
+<main id="main" class="docs-main">
+    <p class="version-note">These guides describe the current master build. Select a release in the <a href="javadoc/">API Reference</a> for released APIs.</p>
+    <section class="guide-hero">
+        <p class="eyebrow">Configuration</p>
+        <h1>Configure your test server.</h1>
+        <p class="lead">Add settings inside the <code>&lt;configuration&gt;</code> of
+            <code>lightkeeper-maven-plugin</code> in your test module's <code>pom.xml</code>.
+            <a href="getting-started.html#maven-plugin">See the complete plugin declaration</a>.</p>
+        <p><a href="#server">Server and Java</a> · <a href="#target">Your plugin</a> ·
+            <a href="#plugins">Other plugins</a> · <a href="#files">Files and worlds</a> ·
+            <a href="#downloads">Downloads and caches</a></p>
+    </section>
+
+    <section class="panel" id="server">
+        <h2>Server and Java</h2>
+        <p>The default is Paper with <code>serverVersion</code> set to <code>latest-supported</code>.
+            This selects Minecraft 1.21.11 on Java 21 or later. To use Spigot 26.3, run Maven with Java 25
+            and add these settings.</p>
+        <pre aria-label="Spigot 26.3 settings"><code>&lt;serverType&gt;spigot&lt;/serverType&gt;
+&lt;serverVersion&gt;26.3&lt;/serverVersion&gt;</code></pre>
+        <p>For Paper, set <code>serverType</code> to <code>paper</code>. You can also
+            <a href="getting-started.html#version">pin a Paper build</a>.</p>
+        <p>The server uses Maven's Java executable by default. To run the server with a different JDK,
+            set <code>javaExecutablePath</code> to the full path of its <code>bin/java</code> executable.
+            <code>memoryMb</code> sets the server heap size in megabytes (default 2048).</p>
+    </section>
+
+    <section class="panel" id="target">
+        <h2>Choose the plugin under test</h2>
+        <p>LightKeeper uses the current module's packaged JAR, including a replacement produced by Shade or Assembly.
+            The JAR must contain a valid <code>plugin.yml</code> or <code>paper-plugin.yml</code>.
+            <a href="getting-started.html#first-test">Check that the server enabled it</a> in your test.</p>
+        <ul>
+            <li><strong>Separate test module.</strong> Declare a test dependency on the module that builds the plugin,
+                then set <code>artifactId</code> inside <code>&lt;pluginUnderTest&gt;</code>.
+                Add <code>groupId</code> if the name is ambiguous. For an attached JAR, match the
+                <code>classifier</code> in both places. See the
+                <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples/reactor">multi-module example</a>.</li>
+            <li><strong>Specific file.</strong> Set <code>path</code> inside <code>&lt;pluginUnderTest&gt;</code>.
+                Relative paths start at the module directory. If this file is missing, preparation fails.</li>
+            <li><strong>Server only.</strong> Set <code>&lt;serverOnly&gt;true&lt;/serverOnly&gt;</code> and omit
+                <code>&lt;pluginUnderTest&gt;</code>. You can still supply extra plugins.</li>
+        </ul>
+        <p>In a multi-module build, inherit <code>lock-build</code> from the parent so another build cannot
+            change JARs during preparation. Bind <code>prepare-server</code> and Failsafe in the test module.
+            The <a href="setup.html">setup configurator</a> generates both POM fragments.</p>
+    </section>
+
+    <section class="panel" id="plugins">
+        <h2>Install other plugins</h2>
+        <p>Put JARs in <code>src/test/lightkeeper/plugins/</code> or use the
+            <a href="getting-started.html#extra-plugins">Vault download example</a>.
+            With an explicit <code>&lt;plugins&gt;</code> list, add <code>&lt;pluginUnderTest/&gt;</code> next to
+            the list to include the current module's JAR. In a separate test module, keep your existing
+            <code>&lt;pluginUnderTest&gt;</code> selection. Each installed JAR needs a distinct filename.</p>
+        <p>Use one <code>&lt;plugin&gt;</code> per additional JAR inside that list.
+            The <code>sourceType</code> determines which values to supply.</p>
+        <ul>
+            <li><code>path</code> uses a local JAR at <code>path</code>.</li>
+            <li><code>url</code> uses a fixed download <code>url</code> and its <code>sha256</code> checksum.</li>
+            <li><code>maven</code> uses <code>groupId</code>, <code>artifactId</code> and an exact <code>version</code>.</li>
+            <li><code>modrinth</code> uses either <code>modrinthVersionId</code> alone or
+                <code>modrinthProject</code> together with <code>modrinthVersion</code>.</li>
+        </ul>
+        <p><a href="https://github.com/PimvanderLoos/LightKeeper/blob/master/docs/usage-reference.md#world-and-plugin-provisioning">See XML examples for each source</a>.</p>
+    </section>
+
+    <section class="panel" id="files">
+        <h2>Server files and worlds</h2>
+        <p>Files in <code>src/test/lightkeeper/config/</code> override server defaults.
+            Set <code>configOverlayPath</code> to use a different directory in its place.
+            Supply custom worlds under <code>worlds</code> from a folder or archive.</p>
+        <p>Offline test servers listen on <code>127.0.0.1</code> with the whitelist disabled.
+            Each test class gets its own ports. Keep the listener on loopback when supplying
+            <code>server.properties</code> so other machines cannot join your test server.</p>
+    </section>
+
+    <section class="panel" id="downloads">
+        <h2>Downloads and caches</h2>
+        <p>LightKeeper uses its own versioned HTTP User-Agent. Set <code>userAgent</code> to override it.
+            Server JARs, prepared servers and downloaded plugins are cached under
+            <code>nl/pim16aap2/lightkeeper/cache/</code> in your Maven local repository.</p>
+        <p>Use <code>jarCacheDirectoryRoot</code>, <code>baseServerCacheDirectoryRoot</code> or
+            <code>pluginArtifactCacheDirectoryRoot</code> to change their locations.
+            See <a href="https://github.com/PimvanderLoos/LightKeeper/blob/master/docs/usage-reference.md#caching-and-retry-behavior">cache expiry and CI settings</a>.</p>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <p>LightKeeper <span aria-hidden="true">/</span> Open-source Minecraft plugin testing</p>
+    <nav aria-label="Footer navigation">
+        <a href="getting-started.html">Guides</a>
+        <a href="ide-testing.html">IDE Setup</a>
+        <a href="architecture.html">Architecture</a>
+        <a href="faq.html">FAQ</a>
+        <a href="javadoc/">API versions <span aria-hidden="true">↗</span></a>
+        <a href="https://github.com/PimvanderLoos/LightKeeper">GitHub <span aria-hidden="true">↗</span></a>
+        <a href="LICENSE">License</a>
+    </nav>
+</footer>
+</body>
+</html>

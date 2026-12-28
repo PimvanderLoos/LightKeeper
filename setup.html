@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080f14">
     <title>LightKeeper - Setup configurator</title>
-    <meta name="description" content="Generate tested Maven configuration and a complete first test for your plugin.">
+    <meta name="description" content="Generate tested Maven configuration and two integration tests for your plugin.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -31,12 +31,12 @@
 <main id="main" class="docs-main">
     <section class="guide-hero">
         <p class="eyebrow">Setup configurator</p>
-        <h1>Your project. One complete first test.</h1>
+        <h1>Set up LightKeeper for your plugin.</h1>
         <p class="lead">Choose where your tests live and copy configuration from our executable consumer examples.</p>
     </section>
     <section class="panel">
         <h2>Choose your layout</h2>
-        <p>Start with an existing Maven plugin project using Java 21 and Maven 3.9+. Keep your normal API dependency,
+        <p>Start with an existing Maven plugin project using Java 21+ and Maven 3.9+. Keep your normal API dependency,
             compiler settings and packaging (including Shade or Assembly). Merge each generated section into its existing
             POM section rather than creating duplicate properties, dependencies or build elements.</p>
         <form id="setup-form">
@@ -66,6 +66,9 @@
             <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples">source examples</a>.</noscript>
         <p id="setup-status" role="status" aria-live="polite">Loading tested setup examples…</p>
     </section>
+    <p>Before running the tests, replace <code>ConsumerPlugin</code> in <code>GettingStartedIT.java</code> with the
+        <code>name</code> from your <code>plugin.yml</code> or <code>paper-plugin.yml</code>.
+        If your plugin needs other plugins, <a href="getting-started.html#extra-plugins">install those too</a>.</p>
     <div id="setup-output"></div>
     <section class="panel" id="doctor">
         <h2>Check setup before starting Minecraft</h2>
@@ -77,7 +80,7 @@
             doctor plugin itself. A packaged artifact not exposed by this doctor-only invocation is a warning, not a verdict
             that an existing JAR is stale. Normal verify checks actual packaging. Missing initial IDE metadata is a
             warning too; an explicit missing <code>pluginUnderTest.path</code> is an error.</p>
-        <p>Run the copied test with Maven first, then use the ordinary JUnit run button as described in the
+        <p>Run the copied tests with Maven first, then use the ordinary JUnit run button as described in the
             <a href="ide-testing.html">IDE guide</a>. Native Windows transport remains unverified.</p>
     </section>
 </main>
