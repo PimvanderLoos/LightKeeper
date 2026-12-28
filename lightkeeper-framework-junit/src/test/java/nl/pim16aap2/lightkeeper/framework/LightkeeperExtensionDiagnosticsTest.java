@@ -2,10 +2,11 @@ package nl.pim16aap2.lightkeeper.framework;
 
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension.DiagnosticsMode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtensionContext;
 import org.opentest4j.TestAbortedException;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class LightkeeperExtensionDiagnosticsTest
 {
@@ -105,6 +106,39 @@ class LightkeeperExtensionDiagnosticsTest
         assertThat(alwaysWritesOnFailure).isTrue();
         assertThat(offWritesOnFailure).isFalse();
         assertThat(offWritesOnPass).isFalse();
+    }
+
+    @Test
+    void beforeAll_shouldRejectInvalidMaxConcurrentServersBeforeStarting()
+    {
+        // setup
+        final String previousMax = System.getProperty(LightkeeperExtension.MAX_CONCURRENT_SERVERS_PROPERTY);
+        final ExtensionContext context = mock();
+        final LightkeeperExtension extension = new LightkeeperExtension();
+        try
+        {
+            System.setProperty(LightkeeperExtension.MAX_CONCURRENT_SERVERS_PROPERTY, "0");
+
+            // execute
+            final Throwable thrown = catchThrowable(() -> extension.beforeAll(context));
+
+            // verify
+            assertThat(thrown)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(LightkeeperExtension.MAX_CONCURRENT_SERVERS_PROPERTY);
+            verifyNoInteractions(context);
+        }
+        finally
+        {
+            if (previousMax == null)
+            {
+                System.clearProperty(LightkeeperExtension.MAX_CONCURRENT_SERVERS_PROPERTY);
+            }
+            else
+            {
+                System.setProperty(LightkeeperExtension.MAX_CONCURRENT_SERVERS_PROPERTY, previousMax);
+            }
+        }
     }
 
     private static void restore(String previousValue)

@@ -3,6 +3,7 @@ package nl.pim16aap2.lightkeeper.framework;
 import nl.pim16aap2.lightkeeper.framework.internal.DefaultLightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.internal.NativeMavenPreparation;
 import nl.pim16aap2.lightkeeper.framework.internal.PreparedTestRuntime;
+import nl.pim16aap2.lightkeeper.framework.internal.ServerConcurrencyLimiter;
 import nl.pim16aap2.lightkeeper.provisioning.session.PreparedServerSnapshot;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSession;
 import nl.pim16aap2.lightkeeper.runtime.IdeRuntimePaths;
@@ -51,12 +52,22 @@ public final class Lightkeeper
         {
             return start(Objects.requireNonNull(resolvedRuntime.manifestPath()));
         }
+        final ServerConcurrencyLimiter.Permit concurrencyPermit;
         final ServerSession session;
         try (PreparedTestRuntime runtime = NativeMavenPreparation.prepare(plan))
         {
-            session = createSession(runtime.snapshot(), runtime.moduleDirectory());
+            concurrencyPermit = ServerConcurrencyLimiter.acquireGlobal();
+            try
+            {
+                session = createSession(runtime.snapshot(), runtime.moduleDirectory());
+            }
+            catch (RuntimeException | Error failure)
+            {
+                concurrencyPermit.close();
+                throw failure;
+            }
         }
-        return DefaultLightkeeperFramework.start(session);
+        return DefaultLightkeeperFramework.start(session, concurrencyPermit);
     }
 
     static ServerSession createSession(PreparedServerSnapshot snapshot, Path moduleDirectory)

@@ -5,6 +5,7 @@ import nl.pim16aap2.lightkeeper.framework.internal.FailureDiagnosticsWriter;
 import nl.pim16aap2.lightkeeper.framework.internal.NativeMavenPreparation;
 import nl.pim16aap2.lightkeeper.framework.internal.PreparedTestRuntime;
 import nl.pim16aap2.lightkeeper.framework.internal.RuntimePreparation;
+import nl.pim16aap2.lightkeeper.framework.internal.ServerConcurrencyLimiter;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSession;
 import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
 import org.junit.jupiter.api.extension.AfterAllCallback;
@@ -27,10 +28,13 @@ import java.util.Objects;
  * JUnit extension for framework lifecycle management.
  * Direct launches package current producer inputs through Maven; live Failsafe runs use their own Maven export.
  *
- * <p>Discovered prepared runtimes are copied into a private mutable session for each test class. Methods normally
- * share one process; {@link FreshServer} restarts the process against the same class session and retains its world
- * state. Independent classes and JUnit launches start from the clean prepared inputs. An explicitly configured
- * runtime manifest retains direct control over its existing server directory.
+ * <p>Discovered prepared runtimes are copied into a private mutable session for each test class, allowing test classes
+ * to run safely in parallel when JUnit class parallelism is enabled (keeping methods within each class sequential).
+ * Methods normally share one process; {@link FreshServer} restarts the process against the same class session and
+ * retains its world state. Independent classes and JUnit launches start from the clean prepared inputs. The number of
+ * concurrently running Minecraft servers per JVM is capped by {@value #MAX_CONCURRENT_SERVERS_PROPERTY} (default
+ * {@code 2}). An explicitly configured runtime manifest retains
+ * direct control over its existing server directory and serializes concurrent test classes sharing that directory.
  *
  * <p>On test failure the extension writes a diagnostics bundle (test outcome, captured server errors, server
  * console output and a redacted {@code index.html} overview) before cleanup — see {@link FailureDiagnosticsWriter}.
@@ -46,6 +50,10 @@ public final class LightkeeperExtension implements
     AfterAllCallback,
     ParameterResolver
 {
+    /** System property limiting concurrently running Minecraft servers in this JVM (default {@code 2}). */
+    public static final String MAX_CONCURRENT_SERVERS_PROPERTY =
+        ServerConcurrencyLimiter.MAX_CONCURRENT_SERVERS_PROPERTY;
+
     private static final System.Logger LOG = System.getLogger(LightkeeperExtension.class.getName());
 
     private static final ExtensionContext.Namespace NAMESPACE =
@@ -59,13 +67,15 @@ public final class LightkeeperExtension implements
     /**
      * Starts a shared framework when tests are not configured for per-method fresh servers.
      *
-     * <p>Also validates the diagnostics configuration up front: a typo in {@code lightkeeper.diagnostics} must
-     * fail loudly here, before any server is provisioned — not during cleanup.
+     * <p>Also validates diagnostics and concurrency configuration up front: a typo in {@code lightkeeper.diagnostics}
+     * or {@value #MAX_CONCURRENT_SERVERS_PROPERTY} must fail loudly here, before any server is provisioned — not
+     * during cleanup.
      */
     @Override
     public void beforeAll(ExtensionContext context)
     {
         diagnosticsMode();
+        ServerConcurrencyLimiter.configuredLimit();
         if (usesFreshLifecycleForClass(context) || hasMethodLevelFreshServers(context))
             return;
         getClassStore(context).put(KEY_SHARED_FRAMEWORK, startFramework(context));
@@ -281,19 +291,25 @@ public final class LightkeeperExtension implements
             RuntimePreparation.class
         );
         final PreparedTestRuntime runtime = preparation.await();
-        final ServerSession session = getClassStore(context).computeIfAbsent(
-            KEY_SESSION,
-            ignored -> Lightkeeper.createSession(runtime.snapshot(), runtime.moduleDirectory()),
-            ServerSession.class
-        );
+        final ServerConcurrencyLimiter.Permit concurrencyPermit = ServerConcurrencyLimiter.acquireGlobal();
+        @Nullable ServerSession session = null;
         try
         {
-            return DefaultLightkeeperFramework.start(session.manifestPath());
+            session = getClassStore(context).computeIfAbsent(
+                KEY_SESSION,
+                ignored -> Lightkeeper.createSession(runtime.snapshot(), runtime.moduleDirectory()),
+                ServerSession.class
+            );
+            return DefaultLightkeeperFramework.start(session.manifestPath(), concurrencyPermit);
         }
-        catch (RuntimeException exception)
+        catch (RuntimeException | Error failure)
         {
-            session.preserve();
-            throw exception;
+            concurrencyPermit.close();
+            if (session != null)
+            {
+                session.preserve();
+            }
+            throw failure;
         }
     }
 

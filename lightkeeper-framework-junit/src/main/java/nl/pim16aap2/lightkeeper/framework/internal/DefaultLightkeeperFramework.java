@@ -66,6 +66,10 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
     private final AtomicBoolean closed = new AtomicBoolean(false);
     /** Private standalone session released only after its server process has stopped. */
     private @Nullable ServerSession ownedSession;
+    /** Concurrency slot released only after the server process stops (or startup fails). */
+    private ServerConcurrencyLimiter.@Nullable Permit concurrencyPermit;
+    /** Explicit-manifest directory lease released after the concurrency permit and process stop. */
+    private ServerDirectoryGuard.@Nullable Lease directoryLease;
     /**
      * Whether the server was taken down — via {@link IServerControl#crash()} or {@link IServerControl#stop()} — and
      * has not been started again yet.
@@ -103,12 +107,13 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
     }
 
     /**
-     * Starts a framework from a runtime manifest path.
+     * Starts a framework from an explicit runtime manifest path, serializing concurrent access to the same server
+     * directory and enforcing the JVM concurrency cap.
      *
      * @param runtimeManifestPath
      *     Path to runtime manifest.
      * @return Started framework.
-      * <p>
+     * <p>
      * Fails loudly (rather than silently degrading to the stderr net alone) when the agent-side capture
      * never attached: a disabled safety net must fail the tests that rely on it, not weaken them.
      */
@@ -116,7 +121,49 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
     {
         final RuntimeManifest runtimeManifest = readRuntimeManifest(runtimeManifestPath);
         RuntimeManifestValidator.validateForRuntimeStartup(runtimeManifest, RuntimeProtocol.VERSION);
-        return startValidated(runtimeManifest);
+        final ServerDirectoryGuard.Lease directoryLease =
+            ServerDirectoryGuard.acquireGlobal(Path.of(runtimeManifest.serverDirectory()));
+        final ServerConcurrencyLimiter.Permit concurrencyPermit;
+        try
+        {
+            concurrencyPermit = ServerConcurrencyLimiter.acquireGlobal();
+        }
+        catch (RuntimeException | Error failure)
+        {
+            directoryLease.close();
+            throw failure;
+        }
+        return startValidated(runtimeManifest, directoryLease, concurrencyPermit);
+    }
+
+    /**
+     * Starts a framework from an isolated session manifest using an already-acquired concurrency permit.
+     *
+     * <p>Takes ownership of {@code concurrencyPermit} and releases it on startup failure or framework close.
+     *
+     * @param runtimeManifestPath
+     *     Path to the session's runtime manifest.
+     * @param concurrencyPermit
+     *     Pre-acquired concurrency slot for this server.
+     * @return Started framework.
+     */
+    public static DefaultLightkeeperFramework start(
+        Path runtimeManifestPath,
+        ServerConcurrencyLimiter.Permit concurrencyPermit)
+    {
+        Objects.requireNonNull(concurrencyPermit, "concurrencyPermit may not be null.");
+        final RuntimeManifest runtimeManifest;
+        try
+        {
+            runtimeManifest = readRuntimeManifest(runtimeManifestPath);
+            RuntimeManifestValidator.validateForRuntimeStartup(runtimeManifest, RuntimeProtocol.VERSION);
+        }
+        catch (RuntimeException | Error failure)
+        {
+            concurrencyPermit.close();
+            throw failure;
+        }
+        return startValidated(runtimeManifest, null, concurrencyPermit);
     }
 
     /**
@@ -128,21 +175,66 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
      */
     public static DefaultLightkeeperFramework start(ServerSession session)
     {
+        final ServerConcurrencyLimiter.Permit concurrencyPermit;
         try
         {
-            final DefaultLightkeeperFramework framework = start(session.manifestPath());
+            concurrencyPermit = ServerConcurrencyLimiter.acquireGlobal();
+        }
+        catch (RuntimeException | Error failure)
+        {
+            session.preserve();
+            closeSessionQuietly(session, failure);
+            throw failure;
+        }
+        return start(session, concurrencyPermit);
+    }
+
+    /**
+     * Starts a standalone framework that owns and closes its private session and pre-acquired concurrency permit.
+     *
+     * @param session
+     *     Private session created from prepared inputs.
+     * @param concurrencyPermit
+     *     Pre-acquired concurrency slot for this server.
+     * @return Started framework.
+     */
+    public static DefaultLightkeeperFramework start(
+        ServerSession session,
+        ServerConcurrencyLimiter.Permit concurrencyPermit)
+    {
+        Objects.requireNonNull(session, "session may not be null.");
+        Objects.requireNonNull(concurrencyPermit, "concurrencyPermit may not be null.");
+        try
+        {
+            final DefaultLightkeeperFramework framework = start(session.manifestPath(), concurrencyPermit);
             framework.ownedSession = session;
             return framework;
         }
-        catch (RuntimeException exception)
+        catch (RuntimeException | Error failure)
         {
+            concurrencyPermit.close();
             session.preserve();
-            collectCloseFailure(session::close, exception);
-            throw exception;
+            closeSessionQuietly(session, failure);
+            throw failure;
         }
     }
 
-    private static DefaultLightkeeperFramework startValidated(RuntimeManifest runtimeManifest)
+    private static void closeSessionQuietly(ServerSession session, Throwable failure)
+    {
+        try
+        {
+            session.close();
+        }
+        catch (RuntimeException cleanupFailure)
+        {
+            failure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    private static DefaultLightkeeperFramework startValidated(
+        RuntimeManifest runtimeManifest,
+        ServerDirectoryGuard.@Nullable Lease directoryLease,
+        ServerConcurrencyLimiter.@Nullable Permit concurrencyPermit)
     {
 
         final Path serverDirectory = Path.of(runtimeManifest.serverDirectory());
@@ -179,6 +271,8 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
                 agentClient
             );
             final DefaultLightkeeperFramework framework = component.framework();
+            framework.concurrencyPermit = concurrencyPermit;
+            framework.directoryLease = directoryLease;
             phase = "configured-worlds";
             framework.preloadConfiguredWorlds();
             LOG.log(System.Logger.Level.INFO, "LK_PROGRESS: Server and agent ready for tests ({0} ms).",
@@ -201,12 +295,47 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
             {
                 exception.addSuppressed(shutdownFailure);
             }
+            releaseGuardsOnFailure(concurrencyPermit, directoryLease, exception);
             if (report != null)
             {
                 throw new IllegalStateException("LightKeeper failed during " + phase + ". Inspect " + report
                     + " for the cause, next action and server logs.", exception);
             }
             throw exception;
+        }
+        catch (Error error)
+        {
+            releaseGuardsOnFailure(concurrencyPermit, directoryLease, error);
+            throw error;
+        }
+    }
+
+    private static void releaseGuardsOnFailure(
+        ServerConcurrencyLimiter.@Nullable Permit concurrencyPermit,
+        ServerDirectoryGuard.@Nullable Lease directoryLease,
+        Throwable failure)
+    {
+        if (concurrencyPermit != null)
+        {
+            try
+            {
+                concurrencyPermit.close();
+            }
+            catch (RuntimeException releaseFailure)
+            {
+                failure.addSuppressed(releaseFailure);
+            }
+        }
+        if (directoryLease != null)
+        {
+            try
+            {
+                directoryLease.close();
+            }
+            catch (RuntimeException releaseFailure)
+            {
+                failure.addSuppressed(releaseFailure);
+            }
         }
     }
 
@@ -719,9 +848,13 @@ public final class DefaultLightkeeperFramework implements ILightkeeperFramework,
         {
             return;
         }
-        final ServerSession session = ownedSession;
+        final @Nullable ServerSession session = ownedSession;
         ownedSession = null;
-        try (session)
+        final ServerConcurrencyLimiter.@Nullable Permit permit = concurrencyPermit;
+        concurrencyPermit = null;
+        final ServerDirectoryGuard.@Nullable Lease lease = directoryLease;
+        directoryLease = null;
+        try (lease; permit; session)
         {
             LOG.log(System.Logger.Level.INFO, "LK_FRAMEWORK: Closing framework and cleaning up players.");
             RuntimeException failure = collectCloseFailure(
