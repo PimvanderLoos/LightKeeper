@@ -30,7 +30,17 @@ SNAPSHOT tags have explicit, SHA-pinned import exceptions. Do not move tags or s
 
 ## Validation and review
 
-Use focused tests while developing. Before opening an implementation PR, run:
+Run focused checks throughout development, including before commits and PR creation.
+Select the tests that exercise the changed behavior using the [testing guide](docs/development/testing.md#focused-commands).
+Broaden validation when the scope, a failure or an unresolved concern warrants it. A baseline, commit or PR
+alone does not require a broad run. Fix failures in the selected checks before committing or opening the PR.
+
+For documentation and instruction changes, check the affected links, examples and documentation tools.
+Skip Java suites unless the change warrants them. For the contributor guides and testing skill, run
+`python3 -m unittest discover -s .github/scripts -p 'test_development_docs.py' -v`.
+Explain when no check applies.
+
+Use the full quality pipeline for broad code or build changes that need it, or when explicitly requested.
 
 ```sh
 mvn clean verify install -Perrorprone -Dmaven.javadoc.skip=true checkstyle:checkstyle pmd:check jacoco:report

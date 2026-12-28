@@ -52,6 +52,7 @@ ignoredFiles
 
 **/delombok/*
 docs/*
+!docs/development/
 !docs/README.md
 !docs/ide-testing.md
 !docs/assertion-coverage.md
