@@ -6,6 +6,7 @@ import nl.pim16aap2.lightkeeper.provisioning.ServerSpecification;
 import nl.pim16aap2.lightkeeper.provisioning.SpigotBuildMetadata;
 import nl.pim16aap2.lightkeeper.provisioning.serverprocess.MinecraftServerProcess;
 import nl.pim16aap2.lightkeeper.provisioning.util.FileUtil;
+import nl.pim16aap2.lightkeeper.provisioning.util.HashUtil;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedReader;
@@ -59,6 +60,7 @@ public class SpigotServerProvider extends ServerProvider
         final Path buildToolsWorkDirectory = jarCacheDirectory().resolve("buildtools-work");
 
         downloadFile(spigotBuildMetadata.buildToolsUri().toString(), buildToolsJar);
+        verifyBuildToolsChecksum(buildToolsJar);
         FileUtil.createDirectories(buildToolsWorkDirectory, "BuildTools work directory");
 
         runBuildTools(buildToolsJar, buildToolsWorkDirectory);
@@ -74,6 +76,25 @@ public class SpigotServerProvider extends ServerProvider
                 "Failed to copy built Spigot jar from '%s' to '%s'."
                     .formatted(builtJar, jarCacheFile()),
                 exception
+            );
+        }
+    }
+
+    private void verifyBuildToolsChecksum(Path buildToolsJar)
+        throws ProvisioningException
+    {
+        final String expectedSha256 = spigotBuildMetadata.buildToolsSha256();
+        if (expectedSha256 == null)
+        {
+            return;
+        }
+
+        final String actualHash = HashUtil.sha256(buildToolsJar);
+        if (!actualHash.equalsIgnoreCase(expectedSha256))
+        {
+            throw new ProvisioningException(
+                "Checksum mismatch for downloaded BuildTools jar. Expected %s, got %s."
+                    .formatted(expectedSha256, actualHash)
             );
         }
     }
