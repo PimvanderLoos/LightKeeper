@@ -169,7 +169,12 @@ defaults).
 
 ## World and Plugin Provisioning
 
-`prepare-server` supports custom worlds and plugins in plugin configuration:
+In your `pom.xml`, put these options inside the `<configuration>` of `lightkeeper-maven-plugin`, alongside
+`<executions>`. Use only the entries you need. Extra JARs in `src/test/lightkeeper/plugins/` and files in
+`src/test/lightkeeper/config/` are discovered automatically.
+
+When you list extra plugins explicitly, include `<pluginUnderTest/>` alongside `<plugins>` to install the current
+module's JAR too. In a separate test module, keep your [existing producer selection](../examples/reactor/e2e/pom.xml).
 
 ```xml
 
@@ -215,8 +220,8 @@ defaults).
 
 ### Example: Testing with Vault on Paper
 
-Vault publishes runtime plugin jars through GitHub releases rather than Modrinth. Pin the release URL and SHA-256 so CI
-uses a reproducible artifact; update both values when Vault publishes a newer release.
+Merge these properties into the project's `<properties>` and the settings into the LightKeeper Maven plugin's
+`<configuration>`. The URL selects a specific Vault release. Update the SHA-256 checksum when you change the JAR.
 
 ```xml
 

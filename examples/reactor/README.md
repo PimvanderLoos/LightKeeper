@@ -21,4 +21,5 @@ they contain no ITs.
 
 After the initial build, edit saved production sources and run `SourceFreshnessIT` as ordinary JUnit. The extension
 packages the selected module and its upstreams before starting Minecraft. The [standalone example](../single-module)
-also contains the fully copyable `GettingStartedIT` for a first world interaction.
+includes [GettingStartedIT](../single-module/src/test/java/example/GettingStartedIT.java). When copying it into your
+E2E module, replace `ConsumerPlugin` with the `name` from your plugin's `plugin.yml` or `paper-plugin.yml`.

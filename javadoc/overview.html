@@ -19,8 +19,10 @@
     for the full set of supported subjects.</p>
 
 <h2>A first test</h2>
-<p>Once Maven's <code>prepare-server</code> goal has provisioned a runtime and
-    <code>lightkeeper.runtimeManifestPath</code> points to its manifest,
+<p>Follow <a href="https://lightkeeper.pim16aap2.nl/getting-started.html#add-to-your-plugin">Getting Started</a>
+    to configure Maven and save this test as <code>src/test/java/MyPluginIT.java</code>.
+    Replace <code>MyPlugin</code> in the assertion with the <code>name</code> in your <code>plugin.yml</code>
+    or <code>paper-plugin.yml</code>. Run <code>mvn verify</code> from your plugin module.
     <a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html"><code>LightkeeperExtension</code></a>
     manages the server lifecycle and injects
     <a href="nl/pim16aap2/lightkeeper/framework/ILightkeeperFramework.html"><code>ILightkeeperFramework</code></a>
@@ -38,6 +40,14 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 &#64;ExtendWith(LightkeeperExtension.class)
 class MyPluginIT
 {
+    &#64;Test
+    void plugin_shouldBeEnabled(ILightkeeperFramework framework)
+    {
+        assertThat(framework).server()
+            .plugin("MyPlugin")
+            .isEnabled();
+    }
+
     &#64;Test
     void world_shouldContainPlacedBlock(ILightkeeperFramework framework)
     {
