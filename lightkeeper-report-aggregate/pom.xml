@@ -18,6 +18,7 @@
         <project.root-dir>${project.basedir}/..</project.root-dir>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <lightkeeper.runtime.jacoco.class-dump-dir>${project.root-dir}/lightkeeper-integration-tests/target/jacoco-classdump</lightkeeper.runtime.jacoco.class-dump-dir>
+        <lightkeeper.report-aggregate.phase>verify</lightkeeper.report-aggregate.phase>
         <maven.deploy.skip>true</maven.deploy.skip>
         <maven.javadoc.skip>true</maven.javadoc.skip>
         <maven.source.skip>true</maven.source.skip>
@@ -95,7 +96,7 @@
                 <executions>
                     <execution>
                         <id>sync-runtime-jacoco-class-dump</id>
-                        <phase>verify</phase>
+                        <phase>${lightkeeper.report-aggregate.phase}</phase>
                         <goals>
                             <goal>run</goal>
                         </goals>
@@ -179,11 +180,14 @@
                 <executions>
                     <execution>
                         <id>report-aggregate</id>
-                        <phase>verify</phase>
+                        <phase>${lightkeeper.report-aggregate.phase}</phase>
                         <goals>
                             <goal>report-aggregate</goal>
                         </goals>
                         <configuration>
+                            <dataFileIncludes>
+                                <dataFileInclude>**/jacoco*.exec</dataFileInclude>
+                            </dataFileIncludes>
                             <includes>
                                 <include>nl/pim16aap2/lightkeeper/**</include>
                             </includes>
@@ -196,7 +200,7 @@
 
                     <execution>
                         <id>merge-results</id>
-                        <phase>verify</phase>
+                        <phase>${lightkeeper.report-aggregate.phase}</phase>
                         <goals>
                             <goal>merge</goal>
                         </goals>

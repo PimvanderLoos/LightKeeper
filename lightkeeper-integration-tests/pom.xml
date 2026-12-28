@@ -247,6 +247,68 @@
 
     <profiles>
         <profile>
+            <id>skip-spigot-it</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>nl.pim16aap2.lightkeeper</groupId>
+                        <artifactId>lightkeeper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>prepare-server-spigot</id>
+                                <phase>none</phase>
+                            </execution>
+                            <execution>
+                                <id>cleanup-server-spigot</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>integration-spigot</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
+            <id>skip-paper-it</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>nl.pim16aap2.lightkeeper</groupId>
+                        <artifactId>lightkeeper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>prepare-server-paper</id>
+                                <phase>none</phase>
+                            </execution>
+                            <execution>
+                                <id>cleanup-server-paper</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>integration-paper</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <profile>
             <id>ipv6-preferred-it</id>
             <build>
                 <plugins>
