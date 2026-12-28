@@ -52,10 +52,16 @@
 
     <section class="panel">
         <h2>Do tests share their server state?</h2>
-        <p>Discovered runs use a private session per class. Ordinary methods share its process;
-            <code>@FreshServer</code> restarts the process while keeping the class's world and plugin data.
-            Other classes and later launches start from clean prepared inputs. Explicit manifest paths retain
-            their server directory for deliberate reuse. Failed private sessions are kept for diagnosis.</p>
+        <p>By default, discovered runs use a private session per class so test classes stay isolated. Ordinary methods
+            share that class's process; method-level <code>@FreshServer</code> restarts the process while keeping the
+            class's world and plugin data. Other unannotated classes and later launches start from clean prepared inputs.</p>
+        <p>To avoid repeated server restarts across small sequential test classes, annotate compatible classes with
+            <code>@ReusableServer</code> to opt into sharing one launch-scoped running server process within the same
+            JUnit launch. Synthetic players and captured server errors are cleaned up between methods and classes, and
+            a <code>@FreshServer</code> method inside a <code>@ReusableServer</code> class gets its own isolated server
+            without stopping or polluting the shared one. Keep parallel or destructive lifecycle classes unannotated.
+            Explicit manifest paths retain their server directory for unannotated classes, and failed private sessions
+            are kept for diagnosis.</p>
     </section>
 
     <section class="panel">
@@ -96,8 +102,9 @@
     <section class="panel">
         <h2>Can LightKeeper remove server folders after successful tests?</h2>
         <p>
-            Successful private class sessions are removed automatically after Minecraft stops; failed sessions retain diagnostics.
-            Optional <code>cleanup-server</code> can additionally remove prepared work directories after successful Failsafe tests.
+            Successful private class sessions and launch-scoped <code>@ReusableServer</code> sessions are removed
+            automatically after Minecraft stops; failed sessions retain diagnostics. Optional <code>cleanup-server</code>
+            can additionally remove prepared work directories after successful Failsafe tests.
         </p>
     </section>
 
