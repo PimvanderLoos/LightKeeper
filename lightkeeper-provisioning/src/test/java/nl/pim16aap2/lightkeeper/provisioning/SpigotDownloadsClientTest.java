@@ -493,6 +493,7 @@ class SpigotDownloadsClientTest
                 .hasMessageContaining(metadataUri.toString())
                 .hasMessageContaining("status 403")
                 .hasMessageContaining("GITHUB_TOKEN")
+                .hasMessageContaining("GH_TOKEN")
                 .hasMessageContaining("GITHUB_TOKEN: ${{ github.token }}")
                 .hasMessageNotContaining(secretToken);
         }
@@ -520,6 +521,7 @@ class SpigotDownloadsClientTest
                 .hasMessageContaining(metadataUri.toString())
                 .hasMessageContaining("status 429")
                 .hasMessageContaining("GITHUB_TOKEN")
+                .hasMessageContaining("GH_TOKEN")
                 .hasMessageNotContaining(secretToken);
         }
     }
@@ -619,6 +621,82 @@ class SpigotDownloadsClientTest
                 .isInstanceOf(ProvisioningException.class)
                 .hasMessageContaining("Failed to parse BuildTools metadata response");
         }
+    }
+
+    @Test
+    void resolveGitHubToken_shouldPreferGithubTokenOverGhToken()
+    {
+        // setup
+        final Map<String, String> environment = Map.of(
+            "GITHUB_TOKEN", "  primary-github-token  ",
+            "GH_TOKEN", "fallback-gh-token"
+        );
+
+        // execute
+        final String resolvedToken = SpigotDownloadsClient.resolveGitHubToken(environment::get);
+
+        // verify
+        assertThat(resolvedToken).isEqualTo("primary-github-token");
+    }
+
+    @Test
+    void resolveGitHubToken_shouldFallbackToGhTokenWhenGithubTokenIsAbsent()
+    {
+        // setup
+        final Map<String, String> environment = Map.of(
+            "GH_TOKEN", "  fallback-gh-token  "
+        );
+
+        // execute
+        final String resolvedToken = SpigotDownloadsClient.resolveGitHubToken(environment::get);
+
+        // verify
+        assertThat(resolvedToken).isEqualTo("fallback-gh-token");
+    }
+
+    @Test
+    void resolveGitHubToken_shouldFallbackToGhTokenWhenGithubTokenIsBlank()
+    {
+        // setup
+        final Map<String, String> environment = Map.of(
+            "GITHUB_TOKEN", "   ",
+            "GH_TOKEN", "fallback-gh-token"
+        );
+
+        // execute
+        final String resolvedToken = SpigotDownloadsClient.resolveGitHubToken(environment::get);
+
+        // verify
+        assertThat(resolvedToken).isEqualTo("fallback-gh-token");
+    }
+
+    @Test
+    void resolveGitHubToken_shouldReturnNullWhenBothTokensAreAbsent()
+    {
+        // setup
+        final Map<String, String> environment = Map.of();
+
+        // execute
+        final String resolvedToken = SpigotDownloadsClient.resolveGitHubToken(environment::get);
+
+        // verify
+        assertThat(resolvedToken).isNull();
+    }
+
+    @Test
+    void resolveGitHubToken_shouldReturnNullWhenBothTokensAreBlank()
+    {
+        // setup
+        final Map<String, String> environment = Map.of(
+            "GITHUB_TOKEN", "   ",
+            "GH_TOKEN", "  \t "
+        );
+
+        // execute
+        final String resolvedToken = SpigotDownloadsClient.resolveGitHubToken(environment::get);
+
+        // verify
+        assertThat(resolvedToken).isNull();
     }
 
     @Test

@@ -17,15 +17,16 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
  * Resolves BuildTools release metadata for Spigot server preparation from the GitHub Releases REST API.
  * <p>
  * Metadata includes a stable build identity, the pinned {@code BuildTools.jar} asset download URI, and the optional
- * SHA-256 digest published by GitHub for checksum verification. When the {@code GITHUB_TOKEN} environment variable is
- * present and non-blank, it is sent as a bearer token to the configured metadata origin to avoid unauthenticated
- * GitHub API rate limits.
+ * SHA-256 digest published by GitHub for checksum verification. When the {@code GITHUB_TOKEN} environment variable
+ * (or fallback {@code GH_TOKEN} when {@code GITHUB_TOKEN} is unset or blank) is present and non-blank, it is sent as a
+ * bearer token to the configured metadata origin to avoid unauthenticated GitHub API rate limits.
  */
 public final class SpigotDownloadsClient
 {
@@ -33,6 +34,7 @@ public final class SpigotDownloadsClient
     private static final String BUILDTOOLS_TAG_IDENTITY_PREFIX = "spigot-buildtools-tag-";
     private static final String BUILDTOOLS_ASSET_NAME = "BuildTools.jar";
     private static final String GITHUB_TOKEN_ENV_VAR = "GITHUB_TOKEN";
+    private static final String GH_TOKEN_ENV_VAR = "GH_TOKEN";
     private static final String GITHUB_API_ACCEPT_HEADER = "application/vnd.github+json";
     private static final String GITHUB_API_VERSION = "2022-11-28";
     private static final String SHA256_DIGEST_PREFIX = "sha256:";
@@ -55,8 +57,9 @@ public final class SpigotDownloadsClient
     /**
      * Creates a resolver for Spigot BuildTools metadata using the GitHub Releases REST API.
      * <p>
-     * Reads the optional {@code GITHUB_TOKEN} environment variable; when non-blank, it is attached as a bearer token
-     * on same-origin metadata requests.
+     * Reads the optional {@code GITHUB_TOKEN} environment variable, falling back to {@code GH_TOKEN} when
+     * {@code GITHUB_TOKEN} is unset or blank. When a non-blank token is found, it is attached as a bearer token on
+     * same-origin metadata requests.
      *
      * @param log
      *     Diagnostic log sink.
@@ -69,7 +72,7 @@ public final class SpigotDownloadsClient
             log,
             userAgent,
             DEFAULT_BUILDTOOLS_METADATA_URI,
-            System.getenv(GITHUB_TOKEN_ENV_VAR)
+            resolveGitHubToken(System::getenv)
         );
     }
 
@@ -354,8 +357,9 @@ public final class SpigotDownloadsClient
         {
             throw new ProvisioningException(
                 ("BuildTools metadata request to '%s' was rate limited by GitHub (status %d). " +
-                    "Set the GITHUB_TOKEN environment variable (for example GITHUB_TOKEN: ${{ github.token }} " +
-                    "in GitHub Actions env:) to authenticate requests and raise the API rate limit.")
+                    "Set the GITHUB_TOKEN (or GH_TOKEN) environment variable (for example " +
+                    "GITHUB_TOKEN: ${{ github.token }} in GitHub Actions env:) to authenticate requests " +
+                    "and raise the API rate limit.")
                     .formatted(requestUri, statusCode)
             );
         }
@@ -488,6 +492,19 @@ public final class SpigotDownloadsClient
             return 80;
         }
         return -1;
+    }
+
+    static @Nullable String resolveGitHubToken(Function<String, @Nullable String> envLookup)
+    {
+        Objects.requireNonNull(envLookup, "envLookup may not be null.");
+
+        final String primaryToken = normalizeOptionalToken(envLookup.apply(GITHUB_TOKEN_ENV_VAR));
+        if (primaryToken != null)
+        {
+            return primaryToken;
+        }
+
+        return normalizeOptionalToken(envLookup.apply(GH_TOKEN_ENV_VAR));
     }
 
     private static @Nullable String normalizeOptionalToken(@Nullable String token)
