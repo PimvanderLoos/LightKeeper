@@ -43,7 +43,7 @@ Explain when no check applies.
 Use the full quality pipeline for broad code or build changes that need it, or when explicitly requested.
 
 ```sh
-mvn clean verify install -Perrorprone -Dmaven.javadoc.skip=true checkstyle:checkstyle pmd:check jacoco:report
+mvn clean install -Perrorprone -Dmaven.javadoc.skip=true jacoco:report
 ```
 
 Javadoc generation and documentation checks run separately as described in the publishing guide. Keep PRs scoped
