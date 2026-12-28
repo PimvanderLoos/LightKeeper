@@ -616,6 +616,20 @@ main {
     color: var(--muted);
     font-size: 0.93rem;
 }
+.panel details {
+    border-top: 1px solid var(--line);
+    padding: 0.8rem 0;
+}
+.panel summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.panel summary::marker {
+    color: var(--accent);
+}
+.panel details[open] > summary {
+    margin-bottom: 0.75rem;
+}
 .panel p:last-child {
     margin-bottom: 0;
 }
@@ -690,12 +704,12 @@ pre code {
 .editor pre {
     margin: 0;
 }
-.panel > .code-tools {
+.panel .code-tools {
     display: flex;
     justify-content: flex-end;
     margin-top: 1rem;
 }
-.panel > .code-tools + pre {
+.panel .code-tools + pre {
     margin-top: 0.25rem;
 }
 .token-comment {

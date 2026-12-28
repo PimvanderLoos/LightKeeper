@@ -24,7 +24,7 @@ export function renderSetup(presets, mode, producer = {}) {
         result.push({title: 'Reactor parent pom.xml — inherited by every producer and E2E module', text: presets.parent});
         result.push({title: 'E2E module pom.xml — merge these sections', text: fragment});
     }
-    result.push({title: 'src/test/java/example/GettingStartedIT.java — complete test', text: presets.test});
+    result.push({title: 'src/test/java/example/GettingStartedIT.java — replace ConsumerPlugin with your plugin name', text: presets.test});
     result.push({title: mode === 'single' ? 'Run from your plugin module' : 'Run from the reactor root (selects upstream producers)',
         text: mode === 'single' ? 'mvn lightkeeper:doctor\nmvn verify' : `mvn -pl :${producer.e2eArtifactId.trim()} -am lightkeeper:doctor\nmvn -pl :${producer.e2eArtifactId.trim()} -am verify`});
     return result;

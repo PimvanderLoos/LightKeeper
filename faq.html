@@ -43,6 +43,14 @@
     </section>
 
     <section class="panel">
+        <h2>How do I skip integration tests?</h2>
+        <p>With the Failsafe 3.6.1 configuration in <a href="getting-started.html#failsafe">Getting Started</a>,
+            use <code>mvn verify -DskipITs</code> to skip integration tests and server preparation.
+            Use <code>-Dmaven.test.skip=true</code> to skip all tests.
+            <code>-DskipTests</code> skips unit tests. Failsafe 3.5 also treated it as an integration test skip.</p>
+    </section>
+
+    <section class="panel">
         <h2>Do tests share their server state?</h2>
         <p>Discovered runs use a private session per class. Ordinary methods share its process;
             <code>@FreshServer</code> restarts the process while keeping the class's world and plugin data.
@@ -73,9 +81,8 @@
     <section class="panel">
         <h2>Can I add extra plugins and config files?</h2>
         <p>
-            Yes. Put fixture JARs in <code>src/test/lightkeeper/plugins/</code> and configuration files in
-            <code>src/test/lightkeeper/config/</code>. Missing directories are normal. Explicit Maven, URL, Modrinth
-            and path assets remain supported; an explicit <code>configOverlayPath</code> replaces the default overlay.
+            Yes. See <a href="getting-started.html#configure">local JARs, downloads and configuration files</a>
+            or the <a href="configuration.html#plugins">configuration reference</a> for additional sources.
         </p>
     </section>
 
@@ -97,11 +104,16 @@
     </section>
     <section class="panel">
         <h2>Which plugin does LightKeeper install?</h2>
-        <p>By default, the current module’s actual packaged Maven main artifact. For another producer, declare
-            a test dependency and select <code>pluginUnderTest.artifactId</code>. Classifier and local-path overrides
-            are available. A bad explicit selection fails; another valid JAR elsewhere is not a fallback.
-            Existing explicit <code>plugins</code> configurations retain their legacy asset-only behavior until
-            you add a target selection. See <a href="getting-started.html">setup and migration</a>.</p>
+        <p>By default LightKeeper installs the JAR that Maven packages for the current module.
+            You can also <a href="configuration.html#target">select a different JAR</a>.</p>
+    </section>
+    <section class="panel">
+        <h2>Why did my plugin disappear after I added a list of plugins?</h2>
+        <p>Older projects used <code>&lt;plugins&gt;</code> to supply the entire list of plugins to install.
+            LightKeeper still treats a nonempty list this way if you omit <code>&lt;pluginUnderTest&gt;</code>.</p>
+        <p>To include your own module's JAR, add <code>&lt;pluginUnderTest/&gt;</code> next to the list
+            in the LightKeeper configuration. See the <a href="getting-started.html#extra-plugins">Vault example</a>.
+            In a separate test module, keep the selection pointing to the module that builds the plugin.</p>
     </section>
     <section class="panel">
         <h2>Must my plugin enable successfully?</h2>

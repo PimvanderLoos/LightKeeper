@@ -12,6 +12,8 @@ test('single module has tested default preparation, complete test and bounded co
     assert.match(result[0].text, /<goal>prepare-server<\/goal>/);
     assert.match(result[1].text, /^package example;/);
     assert.match(result[1].text, /class GettingStartedIT/);
+    assert.match(result[1].title, /replace ConsumerPlugin/);
+    assert.match(result[1].text, /plugin\("ConsumerPlugin"\)\s*\.isEnabled\(\)/);
     assert.equal(result[2].text, 'mvn lightkeeper:doctor\nmvn verify');
 });
 

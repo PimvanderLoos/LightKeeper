@@ -33,9 +33,20 @@ try {
     assert.equal(await page.locator('#setup-output textarea').count(), 4);
     await page.setViewportSize({width: 390, height: 844});
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Mobile overflow');
+
+    await page.goto(new URL('index.html', page.url()).href);
+    await page.getByRole('link', {name: 'Add LightKeeper to your plugin'}).click();
+    assert.equal(new URL(page.url()).hash, '#add-to-your-plugin');
+    assert.equal(await page.locator('#configure details[open]').count(), 0);
+    await page.getByText('Install additional plugins', {exact: true}).click();
+    await page.getByRole('button', {name: 'Copy Vault download and checksum'}).click();
+    const vault = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(vault, /<pluginUnderTest\/>\s*<plugins>/);
+    assert.match(vault, /<sha256>[a-f0-9]{64}<\/sha256>/);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Getting Started overflow');
     assert.deepEqual(errors, []);
     await context.close();
-    console.log('PASS Chromium: both layouts, copy after input blur, invalid input/recovery, 390px mobile width');
+    console.log('PASS Chromium: both layouts, copy after input blur, invalid input/recovery, mobile quickstart and Vault copy');
 } finally {
     await browser.close();
 }

@@ -38,7 +38,7 @@
     </section>
     <section class="panel">
         <h2>Initial setup</h2>
-        <p>Use Java 21, Maven 3.9+, and Linux/macOS for the supported Unix-domain-socket transport. Add the starter test dependency and bind both <code>lock-build</code> and <code>prepare-server</code>, plus Failsafe with <code>failIfNoTests=true</code>, as in the <a href="getting-started.html">main README</a>. No execution ID or explicit phase is needed in a single-module plugin.</p>
+        <p>Use Java 21, Maven 3.9+, and Linux/macOS for the supported Unix-domain-socket transport. Add the starter test dependency and bind both <code>lock-build</code> and <code>prepare-server</code>, plus Failsafe with <code>failIfNoTests=true</code>, as in the <a href="getting-started.html#add-to-your-plugin">Getting Started guide</a>. No execution ID or explicit phase is needed in a single-module plugin.</p>
         <ol>
             <li>Run <code>mvn verify</code> in the plugin project. For a reactor, use the root command below.</li>
             <li>Save changes to production Java sources, filtered resources or other Maven packaging inputs.</li>
@@ -47,6 +47,36 @@
         <pre><code>mvn -pl :my-plugin-e2e -am verify</code></pre>
         <p>In a reactor, inherit <strong>only the lightweight <code>lock-build</code> goal</strong> from the parent. Bind <code>prepare-server</code> in the test module, declare a test-scoped dependency on the producer and select it with <code>pluginUnderTest.artifactId</code>. All selected producer modules must run the guard before modifying production outputs. A missing upstream guard fails with the producer identity and the required parent configuration. Advanced generators that modify outputs before initialize must order the guard before those mutations too.</p>
         <p>Maven&#x27;s lifecycle, dependency graph and actual artifact registration remain authoritative. LightKeeper does not zip IDE class directories, infer JAR names or install your producer. Shade/Assembly replacements and attached artifacts are selected from the current Maven invocation. A stale installed copy does not replace a selected reactor artifact.</p>
+    </section>
+    <section class="panel" id="source-freshness-demo">
+        <h2>See a saved plugin change reach Minecraft</h2>
+        <p>Open the <a href="getting-started.html#try-the-example">example project</a> in your IDE.
+            The plugin's <code>lkversion</code> command reports values from both Java code and a resource in its JAR.
+            Run <code>SourceFreshnessIT</code> to check that response.</p>
+        <details open>
+            <summary>1. Run the original test</summary>
+            <p><code>SourceFreshnessIT</code> expects the message returned by the packaged plugin.</p>
+            <pre>Production response: code-v1:resource-v1:present
+Test expectation:    code-v1:resource-v1:present
+Result: PASS</pre>
+        </details>
+        <details>
+            <summary>2. Change the plugin and see the test fail</summary>
+            <p>In <code>ConsumerPlugin.java</code>, change <code>code-v1:</code> to <code>code-v2:</code>.
+                Keep the test's old expectation. Run <code>SourceFreshnessIT</code> directly from JUnit after the initial Maven build.</p>
+            <pre>Production response: code-v2:resource-v1:present
+Test expectation:    code-v1:resource-v1:present
+Result: FAIL — Minecraft is running the changed production code</pre>
+        </details>
+        <details>
+            <summary>3. Update the expectation and run the test again</summary>
+            <p>In <code>SourceFreshnessIT.java</code>, update the default expected response to
+                <code>code-v2:resource-v1:present</code>. Run the test again in your IDE.</p>
+            <pre>Production response: code-v2:resource-v1:present
+Test expectation:    code-v2:resource-v1:present
+Result: PASS</pre>
+        </details>
+        <p>LightKeeper packages the saved plugin changes automatically each time you run the test.</p>
     </section>
     <section class="panel">
         <h2>What runs at launch</h2>

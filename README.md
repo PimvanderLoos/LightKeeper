@@ -4,10 +4,8 @@ This branch owns and hosts the static documentation website at
 [lightkeeper.pim16aap2.nl](https://lightkeeper.pim16aap2.nl/).
 The Java project, Maven build, and application CI live on `master`.
 
-The website consists of six HTML pages (`index.html`, `getting-started.html`,
-`ide-testing.html`, `features.html`, `architecture.html`, and `faq.html`) and shared CSS/JavaScript in
-`assets/`. Edit those files directly; no compilation or dependency installation
-is required. Keep `CNAME` to preserve the custom domain.
+The website includes static guides, the setup configurator and the [configuration reference](configuration.html),
+with shared CSS and JavaScript in `assets/`. You can edit these files directly without compiling or installing dependencies. Keep `CNAME` to preserve the custom domain.
 
 Preview the website from this directory:
 
