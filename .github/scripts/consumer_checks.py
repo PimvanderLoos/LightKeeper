@@ -31,7 +31,7 @@ def require(condition, message):
 class ConsumerChecks:
     """Run real Maven/JUnit processes; retain diagnostics outside the source checkout."""
 
-    def __init__(self, output):
+    def __init__(self, output, cache_dir=None):
         self.output = output
         self.repository = Path.home() / ".m2/repository"
         self.java = str(Path(os.environ["JAVA_HOME"]) / "bin/java")
@@ -41,6 +41,15 @@ class ConsumerChecks:
             '<mirrorOf>eldonexus-snapshots</mirrorOf>'
             f'<url>{escape(self.repository.as_uri())}</url>'
             '</mirror></mirrors></settings>')
+        if cache_dir is not None:
+            cache_root = cache_dir.resolve()
+            self.cache_args = (
+                f"-Dlightkeeper.jarCacheDirectoryRoot={cache_root / 'jars'}",
+                f"-Dlightkeeper.baseServerCacheDirectoryRoot={cache_root / 'server'}",
+                f"-Dlightkeeper.pluginArtifactCacheDirectoryRoot={cache_root / 'plugins'}",
+            )
+        else:
+            self.cache_args = ()
         self.completed = []
 
     def copy(self, name, destination):
@@ -67,7 +76,7 @@ class ConsumerChecks:
 
     def maven(self, directory, name, *arguments, succeeds=True):
         return self.run(["mvn", "--batch-mode", "--no-transfer-progress", "--settings",
-                         str(self.settings), *arguments], directory, name, succeeds)
+                         str(self.settings), *self.cache_args, *arguments], directory, name, succeeds)
 
     def classpath(self, directory, reactor=False):
         """Resolve from Maven artifacts, never append SDK target/classes directories."""
@@ -290,22 +299,44 @@ class ConsumerChecks:
         self.completed.append("isolated local repository: starter, JUnit engine/API and Bukkit test types compile/run")
 
 
+def run_suite(checks, suite):
+    """Execute all consumer checks or one parallel CI slice."""
+    if suite == "all":
+        root, _ = checks.single_module("paper")
+        checks.single_module("spigot")
+        checks.reactor(root)
+        checks.skip_controls()
+        checks.isolated_resolution()
+    elif suite == "paper-single":
+        checks.single_module("paper")
+    elif suite == "spigot-reactor":
+        spigot_root, _ = checks.single_module("spigot")
+        checks.reactor(spigot_root)
+        checks.skip_controls()
+        checks.isolated_resolution()
+    else:
+        raise ValueError(f"Unknown consumer check suite: {suite}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="New external directory for sources and logs")
+    parser.add_argument("--cache-dir", type=Path,
+                        help="Optional external root for LightKeeper server/JAR/plugin caches")
+    parser.add_argument("--suite", choices=("all", "paper-single", "spigot-reactor"), default="all",
+                        help="Subset of consumer checks to execute (default: all)")
     args = parser.parse_args()
     require(bool(os.environ.get("JAVA_HOME")), "Set JAVA_HOME to JDK 21 before running consumer checks")
     output = args.output.resolve() if args.output else Path(tempfile.mkdtemp(prefix="lk-consumers-"))
     if args.output:
         output.mkdir(parents=True, exist_ok=False)
     require(not output.is_relative_to(SOURCE), "Consumer checks must run outside the LK checkout")
-    checks = ConsumerChecks(output)
+    cache_dir = args.cache_dir.resolve() if args.cache_dir else None
+    if cache_dir is not None:
+        require(not cache_dir.is_relative_to(SOURCE), "Cache directory must reside outside the LK checkout")
+    checks = ConsumerChecks(output, cache_dir=cache_dir)
     print(f"Consumer logs and reports: {output}", flush=True)
-    root, _ = checks.single_module("paper")
-    checks.single_module("spigot")
-    checks.reactor(root)
-    checks.skip_controls()
-    checks.isolated_resolution()
+    run_suite(checks, args.suite)
     (output / "results.json").write_text(json.dumps(checks.completed, indent=2) + "\n")
     for result in checks.completed:
         print("PASS " + result, flush=True)
