@@ -20,16 +20,208 @@ env:
   MAVEN_OPTS: "-Dorg.slf4j.simpleLogger.showDateTime=true -Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss,SSS"
 
 jobs:
-  build:
+  compile-and-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    outputs:
-      publish-docs: ${{ steps.docs.outputs.publish }}
-      artifact-name: documentation-${{ github.run_attempt }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Build, unit test, and analyse
+        run: |
+          rm -rf "$HOME/.m2/repository/nl/pim16aap2/lightkeeper"
+          mvn --batch-mode --show-version --no-transfer-progress \
+            -Perrorprone \
+            -DskipITs \
+            -Dmaven.javadoc.skip=true \
+            -Dgoal=helpmojo \
+            clean install jacoco:report
+
+      - name: Package installed artifacts and unit outputs
+        run: |
+          tar -cf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository" nl/pim16aap2/lightkeeper
+          find . -maxdepth 5 \
+            \( -type d -path '*/target/classes' -prune -print0 \) \
+            -o \( -type f -path '*/target/jacoco.exec' -print0 \) \
+            | tar --null -T - -cf "$RUNNER_TEMP/unit-classes-and-coverage.tar"
+
+      - name: Upload installed LightKeeper artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightkeeper-m2-repo-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lightkeeper-m2-repo.tar
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload compiled classes and unit coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-classes-and-coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-classes-and-coverage.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  integration-tests:
+    needs: compile-and-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: paper-1.21.11-shard-1
+            platform: paper
+            skip_profile: skip-spigot-it
+            shard: 1
+            total_shards: 2
+            save_cache: true
+          - id: paper-1.21.11-shard-2
+            platform: paper
+            skip_profile: skip-spigot-it
+            shard: 2
+            total_shards: 2
+            save_cache: false
+          - id: spigot-1.21.11-shard-1
+            platform: spigot
+            skip_profile: skip-paper-it
+            shard: 1
+            total_shards: 2
+            save_cache: true
+          - id: spigot-1.21.11-shard-2
+            platform: spigot
+            skip_profile: skip-paper-it
+            shard: 2
+            total_shards: 2
+            save_cache: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Download installed LightKeeper artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lightkeeper-m2-repo-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Install built LightKeeper artifacts into local repository
+        run: |
+          rm -rf "$HOME/.m2/repository/nl/pim16aap2/lightkeeper"
+          mkdir -p "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository"
+
+      - name: Restore LightKeeper server cache
+        id: lk-cache-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lightkeeper-cache
+          key: lk-${{ matrix.platform }}-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-latest
+          restore-keys: |
+            lk-${{ matrix.platform }}-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run ${{ matrix.platform }} 1.21.11 integration tests (shard ${{ matrix.shard }}/${{ matrix.total_shards }})
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
+        run: |
+          IT_SELECTOR="$(python3 .github/scripts/shard_its.py --shard "${{ matrix.shard }}" --total "${{ matrix.total_shards }}")"
+          echo "Selected ITs: $IT_SELECTOR"
+          mvn --batch-mode --show-version --no-transfer-progress \
+            -pl lightkeeper-integration-tests \
+            -P"${{ matrix.skip_profile }}" \
+            -DskipTests \
+            -Dcheckstyle.skip=true \
+            -Dpmd.skip=true \
+            -Dlightkeeper.jarCacheDirectoryRoot="$LK_CACHE/jars" \
+            -Dlightkeeper.baseServerCacheDirectoryRoot="$LK_CACHE/server" \
+            -Dlightkeeper.pluginArtifactCacheDirectoryRoot="$LK_CACHE/plugins" \
+            "-Dit.test=$IT_SELECTOR" \
+            verify
+
+      - name: Evaluate LightKeeper server cache update
+        id: lk-cache-eval
+        if: ${{ matrix.save_cache }}
+        env:
+          LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
+          MATCHED_KEY: ${{ steps.lk-cache-restore.outputs.cache-matched-key }}
+        run: |
+          python3 .github/scripts/lk_cache.py prune --cache-dir "$LK_CACHE"
+          python3 .github/scripts/lk_cache.py fingerprint \
+            --cache-dir "$LK_CACHE" \
+            --prefix "lk-${{ matrix.platform }}-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-" \
+            --matched-key "$MATCHED_KEY" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Save LightKeeper server cache
+        if: ${{ matrix.save_cache && steps.lk-cache-eval.outputs.should_save == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lightkeeper-cache
+          key: ${{ steps.lk-cache-eval.outputs.key }}
+
+      - name: Package IT coverage
+        run: |
+          mkdir -p "$RUNNER_TEMP/it-coverage"
+          cp lightkeeper-integration-tests/target/jacoco.exec \
+            "$RUNNER_TEMP/it-coverage/jacoco-${{ matrix.id }}.exec"
+          if [ -d lightkeeper-integration-tests/target/jacoco-classdump ]; then
+            tar -cf "$RUNNER_TEMP/it-coverage/classdump-${{ matrix.id }}.tar" \
+              -C lightkeeper-integration-tests/target/jacoco-classdump .
+          fi
+
+      - name: Upload IT coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: it-coverage-${{ matrix.id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/it-coverage
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload LightKeeper diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightkeeper-diagnostics-${{ matrix.id }}-attempt-${{ github.run_attempt }}
+          path: |
+            **/target/lightkeeper-reports/**
+            **/target/lightkeeper-reports-it/**
+            **/target/**/lightkeeper-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 3
+          include-hidden-files: true
+
+  integration-tests-mc26:
+    needs: compile-and-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: paper-26.3
+            platform: paper
+            skip_profile: skip-spigot-it
+          - id: spigot-26.3
+            platform: spigot
+            skip_profile: skip-paper-it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           persist-credentials: false
 
       - name: Set up JDK 25 for Minecraft 26.3
@@ -44,6 +236,231 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+
+      - name: Download installed LightKeeper artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lightkeeper-m2-repo-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Install built LightKeeper artifacts into local repository
+        run: |
+          rm -rf "$HOME/.m2/repository/nl/pim16aap2/lightkeeper"
+          mkdir -p "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository"
+
+      - name: Restore LightKeeper server cache
+        id: lk-cache-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lightkeeper-cache
+          key: lk-${{ matrix.platform }}-26.3-jdk25-${{ runner.os }}-${{ runner.arch }}-latest
+          restore-keys: |
+            lk-${{ matrix.platform }}-26.3-jdk25-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Verify Minecraft 26.3 on ${{ matrix.platform }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
+        run: |
+          mvn --batch-mode --show-version --no-transfer-progress \
+            -pl lightkeeper-integration-tests \
+            -P"${{ matrix.skip_profile }},ipv6-preferred-it" \
+            -DskipTests \
+            -Dcheckstyle.skip=true \
+            -Dpmd.skip=true \
+            -Dlightkeeper.jarCacheDirectoryRoot="$LK_CACHE/jars" \
+            -Dlightkeeper.baseServerCacheDirectoryRoot="$LK_CACHE/server" \
+            -Dlightkeeper.pluginArtifactCacheDirectoryRoot="$LK_CACHE/plugins" \
+            "-Dlightkeeper.javaExecutablePath=$JAVA_HOME_25_X64/bin/java" \
+            -Dlightkeeper.integration.server-version=26.3 \
+            -Dlightkeeper.integration.paper.server-version=26.3-255 \
+            '-Dit.test=LightkeeperFullLoginIT,LightkeeperFullLoginSessionIT#fullLogin_shouldAck*,LightkeeperAgentDisableIT' \
+            verify
+
+      - name: Evaluate LightKeeper server cache update
+        id: lk-cache-eval
+        env:
+          LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
+          MATCHED_KEY: ${{ steps.lk-cache-restore.outputs.cache-matched-key }}
+        run: |
+          python3 .github/scripts/lk_cache.py prune --cache-dir "$LK_CACHE"
+          python3 .github/scripts/lk_cache.py fingerprint \
+            --cache-dir "$LK_CACHE" \
+            --prefix "lk-${{ matrix.platform }}-26.3-jdk25-${{ runner.os }}-${{ runner.arch }}-" \
+            --matched-key "$MATCHED_KEY" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Save LightKeeper server cache
+        if: ${{ steps.lk-cache-eval.outputs.should_save == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lightkeeper-cache
+          key: ${{ steps.lk-cache-eval.outputs.key }}
+
+      - name: Package IT coverage
+        run: |
+          mkdir -p "$RUNNER_TEMP/it-coverage"
+          cp lightkeeper-integration-tests/target/jacoco.exec \
+            "$RUNNER_TEMP/it-coverage/jacoco-${{ matrix.id }}.exec"
+          if [ -d lightkeeper-integration-tests/target/jacoco-classdump ]; then
+            tar -cf "$RUNNER_TEMP/it-coverage/classdump-${{ matrix.id }}.tar" \
+              -C lightkeeper-integration-tests/target/jacoco-classdump .
+          fi
+
+      - name: Upload IT coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: it-coverage-${{ matrix.id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/it-coverage
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload LightKeeper diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightkeeper-diagnostics-${{ matrix.id }}-attempt-${{ github.run_attempt }}
+          path: |
+            **/target/lightkeeper-reports/**
+            **/target/lightkeeper-reports-it/**
+            **/target/**/lightkeeper-diagnostics/**
+          if-no-files-found: ignore
+          retention-days: 3
+          include-hidden-files: true
+
+  consumer-checks:
+    needs: compile-and-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: paper-single
+            restore_spigot: false
+          - suite: spigot-reactor
+            restore_spigot: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Download installed LightKeeper artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lightkeeper-m2-repo-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Install built LightKeeper artifacts into local repository
+        run: |
+          rm -rf "$HOME/.m2/repository/nl/pim16aap2/lightkeeper"
+          mkdir -p "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository"
+
+      - name: Restore Paper 1.21.11 server cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lk-paper-cache
+          key: lk-paper-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-latest
+          restore-keys: |
+            lk-paper-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore Spigot 1.21.11 server cache
+        if: ${{ matrix.restore_spigot }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/lk-spigot-cache
+          key: lk-spigot-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-latest
+          restore-keys: |
+            lk-spigot-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Assemble shared LightKeeper cache for consumer checks
+        env:
+          LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
+        run: |
+          mkdir -p "$LK_CACHE/jars" "$LK_CACHE/server" "$LK_CACHE/plugins"
+          for src in "$RUNNER_TEMP/lk-paper-cache" "$RUNNER_TEMP/lk-spigot-cache"; do
+            for sub in jars server plugins; do
+              if [ -d "$src/$sub" ]; then
+                cp -a "$src/$sub/." "$LK_CACHE/$sub/"
+              fi
+            done
+          done
+          rm -rf "$RUNNER_TEMP/lk-paper-cache" "$RUNNER_TEMP/lk-spigot-cache"
+
+      - name: Test independent Maven and native JUnit consumers (${{ matrix.suite }})
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/consumer_checks.py \
+            --output "$RUNNER_TEMP/lightkeeper-consumers" \
+            --cache-dir "$RUNNER_TEMP/lightkeeper-cache" \
+            --suite "${{ matrix.suite }}"
+
+      - name: Upload LightKeeper diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lightkeeper-diagnostics-consumer-${{ matrix.suite }}-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/lightkeeper-consumers/*.log
+            ${{ runner.temp }}/lightkeeper-consumers/results.json
+            ${{ runner.temp }}/lightkeeper-consumers/**/.lightkeeper/launches/*/index.html
+            ${{ runner.temp }}/lightkeeper-consumers/**/.lightkeeper/launches/*/maven.log
+            ${{ runner.temp }}/lightkeeper-consumers/**/lightkeeper-diagnostics/**/index.html
+            ${{ runner.temp }}/lightkeeper-consumers/**/lightkeeper-diagnostics/**/failure.txt
+            ${{ runner.temp }}/lightkeeper-consumers/**/lightkeeper-diagnostics/**/server-output.log
+            ${{ runner.temp }}/lightkeeper-consumers/**/target/lightkeeper-reports/**
+          if-no-files-found: ignore
+          retention-days: 3
+          include-hidden-files: true
+
+  docs:
+    needs: compile-and-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish-docs: ${{ steps.docs.outputs.publish }}
+      artifact-name: documentation-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Download installed LightKeeper artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lightkeeper-m2-repo-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Download compiled classes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-classes-and-coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Restore built artifacts and classes
+        run: |
+          rm -rf "$HOME/.m2/repository/nl/pim16aap2/lightkeeper"
+          mkdir -p "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/unit-classes-and-coverage.tar"
 
       - name: Read the hosted website for validation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,49 +479,12 @@ jobs:
         id: docs
         run: python3 .github/scripts/javadoc.py prepare --output "$RUNNER_TEMP/javadoc-build.json"
 
-      - name: Build, test, and analyse
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          mvn --batch-mode --show-version --no-transfer-progress \
-            -Perrorprone \
-            -Dmaven.javadoc.skip=true \
-            clean verify install \
-            checkstyle:checkstyle \
-            pmd:check \
-            jacoco:report \
-            -Dgoal=helpmojo
-
-      - name: Verify Minecraft 26.3 on Paper and Spigot
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          mvn --batch-mode --show-version --no-transfer-progress \
-            -pl lightkeeper-integration-tests \
-            -Pipv6-preferred-it \
-            "-Dlightkeeper.javaExecutablePath=$JAVA_HOME_25_X64/bin/java" \
-            -Dlightkeeper.integration.server-version=26.3 \
-            -Dlightkeeper.integration.paper.server-version=26.3-255 \
-            '-Dit.test=LightkeeperFullLoginIT,LightkeeperFullLoginSessionIT#fullLogin_shouldAck*,LightkeeperAgentDisableIT' \
-            verify
-
-      - name: Refresh aggregate coverage with Minecraft 26.3
-        run: |
-          mvn --batch-mode --no-transfer-progress \
-            -pl lightkeeper-report-aggregate -am \
-            -DskipTests -DskipITs -Dmaven.javadoc.skip=true verify
-
       - name: Generate public API documentation
         env:
           JAVADOC_TOP: ${{ steps.docs.outputs.top }}
         run: |
           mvn --batch-mode --no-transfer-progress -Pdefault,docs \
             "-Dtop=$JAVADOC_TOP" site:site
-
-      - name: Test independent Maven and native JUnit consumers
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/consumer_checks.py --output "$RUNNER_TEMP/lightkeeper-consumers"
 
       - name: Package documentation
         run: |
@@ -124,26 +504,75 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload LightKeeper diagnostics
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+  build:
+    needs:
+      - compile-and-unit
+      - integration-tests
+      - integration-tests-mc26
+      - consumer-checks
+      - docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      publish-docs: ${{ needs.docs.outputs.publish-docs }}
+      artifact-name: ${{ needs.docs.outputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: lightkeeper-diagnostics-attempt-${{ github.run_attempt }}
-          path: |
-            **/target/lightkeeper-reports/**
-            **/target/lightkeeper-reports-it/**
-            **/target/**/lightkeeper-diagnostics/**
-            ${{ runner.temp }}/lightkeeper-consumers/*.log
-            ${{ runner.temp }}/lightkeeper-consumers/results.json
-            ${{ runner.temp }}/lightkeeper-consumers/**/.lightkeeper/launches/*/index.html
-            ${{ runner.temp }}/lightkeeper-consumers/**/.lightkeeper/launches/*/maven.log
-            ${{ runner.temp }}/lightkeeper-consumers/**/lightkeeper-diagnostics/**/index.html
-            ${{ runner.temp }}/lightkeeper-consumers/**/lightkeeper-diagnostics/**/failure.txt
-            ${{ runner.temp }}/lightkeeper-consumers/**/lightkeeper-diagnostics/**/server-output.log
-            ${{ runner.temp }}/lightkeeper-consumers/**/target/lightkeeper-reports/**
-          if-no-files-found: ignore
-          retention-days: 3
-          include-hidden-files: true
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Download installed LightKeeper artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lightkeeper-m2-repo-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Download compiled classes and unit coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unit-classes-and-coverage-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+
+      - name: Download IT coverage artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: it-coverage-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/it-coverage
+          merge-multiple: true
+
+      - name: Restore unit outputs and combine IT coverage
+        run: |
+          rm -rf "$HOME/.m2/repository/nl/pim16aap2/lightkeeper"
+          mkdir -p "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository"
+          tar -xf "$RUNNER_TEMP/unit-classes-and-coverage.tar"
+          mkdir -p lightkeeper-integration-tests/target/jacoco-classdump
+          for id in paper-1.21.11-shard-1 paper-1.21.11-shard-2 spigot-1.21.11-shard-1 spigot-1.21.11-shard-2 paper-26.3 spigot-26.3; do
+            exec_file="$RUNNER_TEMP/it-coverage/jacoco-${id}.exec"
+            if [ ! -f "$exec_file" ]; then
+              echo "Missing IT coverage file: $exec_file" >&2
+              exit 1
+            fi
+            cp "$exec_file" lightkeeper-integration-tests/target/
+            archive="$RUNNER_TEMP/it-coverage/classdump-${id}.tar"
+            if [ -f "$archive" ]; then
+              tar -xf "$archive" -C lightkeeper-integration-tests/target/jacoco-classdump
+            fi
+          done
+
+      - name: Aggregate JaCoCo coverage across unit and integration runs
+        run: |
+          mvn --batch-mode --no-transfer-progress \
+            -pl lightkeeper-report-aggregate -am \
+            -Dlightkeeper.report-aggregate.phase=validate \
+            validate
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

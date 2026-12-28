@@ -1,11 +1,15 @@
 # Consumer acceptance evidence
 
 The executable projects in [examples](../examples/README.md) use installed/published Maven artifacts, not SDK
-reactor class directories. They are copied outside the LightKeeper checkout before execution. The CI build runs:
+reactor class directories. They are copied outside the LightKeeper checkout before execution. Run the full suite
+locally with:
 
 ```sh
 python3 .github/scripts/consumer_checks.py --output "$RUNNER_TEMP/lightkeeper-consumers"
 ```
+
+CI runs the same script in parallel across `--suite paper-single` and `--suite spigot-reactor` with `--cache-dir`
+pointing at the shared LightKeeper cache.
 
 Run this after installing the SDK. Set `JAVA_HOME` to JDK 21 and include its `bin` directory in `PATH`.
 The runner requires a new output directory and retains separate logs plus `results.json`. It uses secret-free
