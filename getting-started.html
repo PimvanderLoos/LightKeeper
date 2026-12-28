@@ -129,7 +129,9 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
         </details>
         <details>
             <summary>Use Spigot instead of Paper</summary>
-            <p>The first run builds Spigot with BuildTools. Later runs reuse the cached build.</p>
+            <p>The first run builds Spigot with BuildTools. Later runs reuse the cached build.
+                On GitHub Actions, <a href="github-actions.html#buildtools">pass the built-in token</a>
+                for the BuildTools release lookup.</p>
             <pre aria-label="Spigot setting"><code>&lt;serverType&gt;spigot&lt;/serverType&gt;</code></pre>
         </details>
         <details>
@@ -241,9 +243,12 @@ class GettingStartedIT
 
     <section class="panel" id="source-freshness-demo">
         <h2>What's next?</h2>
-        <p>You can now <a href="ide-testing.html">run tests directly from your IDE</a>.
-            Try <a href="ide-testing.html#source-freshness-demo">changing the example plugin and rerunning a test</a>,
-            or <a href="features.html">explore what else you can test</a>.</p>
+        <ul>
+            <li><a href="github-actions.html">Run tests on GitHub Actions and cache server downloads</a>.</li>
+            <li><a href="ide-testing.html">Run tests directly from your IDE</a> or
+                <a href="ide-testing.html#source-freshness-demo">rerun a test after changing the example plugin</a>.</li>
+            <li><a href="features.html">Explore what else you can test</a>.</li>
+        </ul>
     </section>
 </main>
 
