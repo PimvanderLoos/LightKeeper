@@ -28,6 +28,8 @@ its test classpath; the build plugin binds preparation to Maven. Neither declara
 3. Failsafe consumes its live Maven invocation's snapshot. After one `mvn verify`, a direct JUnit class/method run
    automatically invokes Maven to package current saved production sources and resources before preparing its snapshot.
 4. Each test class receives a private server session. Methods share that session; process restarts retain its world.
+   Independent discovered test classes can run in parallel with JUnit parallel class execution, bounded per JVM by
+   `lightkeeper.maxConcurrentServers` (default `2`); see [Parallel test class execution](ide-testing.md#parallel-test-class-execution).
 5. The extension stops Minecraft and removes successful sessions. Failed sessions retain diagnostic files;
    `cleanup-server` remains optional.
 

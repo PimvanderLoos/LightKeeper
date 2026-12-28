@@ -91,8 +91,37 @@ with the owning process and those files never authorize reuse by a later native 
 
 `-Dlightkeeper.runtimeManifestPath=/absolute/path/runtime-manifest.json` and `Lightkeeper.start(Path)` remain
 authoritative. They bypass discovery and producer builds, retain direct control over the existing server directory,
-and support deliberate state reuse. Invalid explicit paths fail immediately. Maven's effective custom test-output
-path is supported through an ownership anchor; unrelated custom IDE output paths require an explicit manifest.
+and support deliberate state reuse. Concurrent test classes targeting the same explicit server directory serialize
+safely rather than colliding on `session.lock` or sockets. Invalid explicit paths fail immediately. Maven's effective
+custom test-output path is supported through an ownership anchor; unrelated custom IDE output paths require an explicit
+manifest.
+
+## Parallel test class execution
+
+Discovered JUnit test classes isolate their server files, TCP/UDP ports (`server-port` and `query.port`), UDS socket
+and auth token per class via `ServerSession`, so independent test classes can run in parallel. Keep methods within a
+class sequential (`same_thread`) because methods share one server process and world, and `@FreshServer` / per-method
+error clearing expect sequential methods within a class.
+
+Create `src/test/resources/junit-platform.properties`:
+
+```properties
+junit.jupiter.execution.parallel.enabled = true
+junit.jupiter.execution.parallel.mode.default = same_thread
+junit.jupiter.execution.parallel.mode.classes.default = concurrent
+```
+
+Annotate any test class that mutates JVM-global state (such as `System.setProperty`) with
+`@Execution(ExecutionMode.SAME_THREAD)`.
+
+LightKeeper caps concurrently running Minecraft servers per JVM via `-Dlightkeeper.maxConcurrentServers=<n>` (positive
+integer, default `2`) so multi-core workstations do not launch unbounded 2 GB Minecraft JVMs simultaneously. Invalid
+values fail loudly in `beforeAll` before any build or provisioning starts. Queued test classes wait fairly before
+materializing their session copy and port reservation.
+
+Parallel class execution requires automatic discovery (`lock-build` + `prepare-server`). Explicit manifests
+(`-Dlightkeeper.runtimeManifestPath`) share one mutable directory and therefore serialize automatically instead of
+running concurrently.
 
 ## Troubleshooting and migration
 
