@@ -63,6 +63,8 @@ jobs:
         run: python3 .github/scripts/javadoc.py prepare --output "$RUNNER_TEMP/javadoc-build.json"
 
       - name: Build, test, and analyse
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mvn --batch-mode --show-version --no-transfer-progress \
             -Perrorprone \
@@ -74,6 +76,8 @@ jobs:
             -Dgoal=helpmojo
 
       - name: Verify Minecraft 26.3 on Paper and Spigot
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mvn --batch-mode --show-version --no-transfer-progress \
             -pl lightkeeper-integration-tests \
@@ -98,6 +102,8 @@ jobs:
             "-Dtop=$JAVADOC_TOP" site:site
 
       - name: Test independent Maven and native JUnit consumers
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/consumer_checks.py --output "$RUNNER_TEMP/lightkeeper-consumers"
 
       - name: Package documentation
