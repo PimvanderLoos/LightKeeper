@@ -3,6 +3,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 import nl.pim16aap2.lightkeeper.framework.CapturedEventSnapshot;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.protocol.IProtocolValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +14,7 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.eventually;
 
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperChatAndCancelIT
 {
     private static final String CHAT_EVENT = "org.bukkit.event.player.AsyncPlayerChatEvent";

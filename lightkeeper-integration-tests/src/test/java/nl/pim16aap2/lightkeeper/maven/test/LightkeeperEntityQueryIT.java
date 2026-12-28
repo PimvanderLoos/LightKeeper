@@ -5,6 +5,7 @@ import nl.pim16aap2.lightkeeper.framework.CommandResult;
 import nl.pim16aap2.lightkeeper.framework.EntitySnapshot;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.framework.Vec3;
 import nl.pim16aap2.lightkeeper.framework.WorldHandle;
 import nl.pim16aap2.lightkeeper.framework.WorldSpec;
@@ -20,6 +21,7 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.eventually;
 
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperEntityQueryIT
 {
     private static final String BLOCK_DISPLAY = "minecraft:block_display";

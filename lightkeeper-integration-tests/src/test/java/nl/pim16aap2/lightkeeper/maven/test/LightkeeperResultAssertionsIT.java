@@ -3,6 +3,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 import nl.pim16aap2.lightkeeper.framework.BlockPos;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.protocol.CommandSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,6 +16,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Verifies returned outcomes and structured warning assertions on both server platforms. */
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperResultAssertionsIT
 {
     @Test

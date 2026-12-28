@@ -8,6 +8,7 @@ import re
 
 DEFAULT_SOURCE_DIR = Path(__file__).resolve().parents[2] / "lightkeeper-integration-tests/src/test/java"
 FRESH_SERVER_PATTERN = re.compile(r"@FreshServer\b")
+REUSABLE_SERVER_PATTERN = re.compile(r"@ReusableServer\b")
 TEST_METHOD_PATTERN = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest)\b")
 
 
@@ -28,7 +29,8 @@ def discover_integration_tests(source_dir):
         text = path.read_text(encoding="utf-8")
         fresh_servers = len(FRESH_SERVER_PATTERN.findall(text))
         test_methods = len(TEST_METHOD_PATTERN.findall(text))
-        weight = 2 + 2 * fresh_servers + test_methods
+        boot_weight = 0 if REUSABLE_SERVER_PATTERN.search(text) else 2
+        weight = max(1, boot_weight + 2 * fresh_servers + test_methods)
         tests.append((name, weight))
     if not tests:
         raise ValueError(f"No *IT.java files found under {root}")

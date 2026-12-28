@@ -30,13 +30,23 @@ class ShardItsTest(unittest.TestCase):
             (root / "AlphaIT.java").write_text("class AlphaIT { @Test void a() {} }\n", encoding="utf-8")
             (root / "BetaIT.java").write_text("class BetaIT { @Test void b() {} }\n", encoding="utf-8")
             (root / "AddedLaterIT.java").write_text(
-                "@FreshServer class AddedLaterIT { @Test void c() {} }\n", encoding="utf-8")
+                "class AddedLaterIT { @Test @FreshServer void c() {} }\n", encoding="utf-8")
             (root / "HelperTest.java").write_text("class HelperTest {}\n", encoding="utf-8")
 
             shard1 = shard_its.select_shard(root, 1, 2)
             shard2 = shard_its.select_shard(root, 2, 2)
             self.assertEqual(set(shard1) | set(shard2), {"AlphaIT", "BetaIT", "AddedLaterIT"})
             self.assertTrue(set(shard1).isdisjoint(shard2))
+
+    def test_reusable_server_classes_weigh_less_than_isolated_classes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "IsolatedIT.java").write_text("class IsolatedIT { @Test void a() {} }\n", encoding="utf-8")
+            (root / "ReusableIT.java").write_text(
+                "@ReusableServer class ReusableIT { @Test void a() {} }\n", encoding="utf-8")
+
+            weights = dict(shard_its.discover_integration_tests(root))
+            self.assertLess(weights["ReusableIT"], weights["IsolatedIT"])
 
     def test_fresh_server_classes_balance_across_shards(self):
         weighted = [
