@@ -185,6 +185,7 @@ output or run `mvn lightkeeper:doctor` to check your configuration without start
 ## Guides and reference
 
 - [Getting Started](https://lightkeeper.pim16aap2.nl/getting-started.html) and [configuration options](docs/usage-reference.md#world-and-plugin-provisioning).
+- [GitHub Actions workflow, caching and failure reports](https://lightkeeper.pim16aap2.nl/github-actions.html).
 - [Separate test modules, Shade and Assembly](examples/reactor/README.md).
 - [IDE runs, common setup failures and build settings](docs/ide-testing.md).
 - [Assertions, fixtures, configuration and module architecture](docs/usage-reference.md).
