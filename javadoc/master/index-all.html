@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/28e0d91b8fbe0d621973bc12881156c89631b438">28e0d91b8fbe</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/9cdb61d2642cd9a3569c5887977a372890d410c7">9cdb61d2642c</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -457,6 +457,10 @@ loadScripts(document, 'script');</script>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#buildToolsIdentity()" class="member-name-link">buildToolsIdentity()</a> - Method in record class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></dt>
 <dd>
 <div class="block">Returns the value of the <a href="./nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#param-buildToolsIdentity"><code>buildToolsIdentity</code></a> record component.</div>
+</dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#buildToolsSha256()" class="member-name-link">buildToolsSha256()</a> - Method in record class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></dt>
+<dd>
+<div class="block">Returns the value of the <a href="./nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#param-buildToolsSha256"><code>buildToolsSha256</code></a> record component.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#buildToolsUri()" class="member-name-link">buildToolsUri()</a> - Method in record class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></dt>
 <dd>
@@ -4728,7 +4732,7 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotDownloadsClient.html#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild(String)</a> - Method in class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotDownloadsClient.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotDownloadsClient</a></dt>
 <dd>
-<div class="block">Resolves the Spigot build metadata for a requested version.</div>
+<div class="block">Resolves the Spigot build metadata for a requested version from the latest BuildTools GitHub release.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/assets/ResolvedPluginArtifact.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.provisioning.assets">ResolvedPluginArtifact</a> - Record Class in <a href="nl/pim16aap2/lightkeeper/provisioning/assets/package-summary.html">nl.pim16aap2.lightkeeper.provisioning.assets</a></dt>
 <dd>
@@ -5500,15 +5504,19 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#%3Cinit%3E(java.lang.String,java.net.URI,java.lang.String)" class="member-name-link">SpigotBuildMetadata(String, URI, String)</a> - Constructor for record class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></dt>
 <dd>
+<div class="block">Creates metadata without an expected BuildTools SHA-256 digest.</div>
+</dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html#%3Cinit%3E(java.lang.String,java.net.URI,java.lang.String,java.lang.String)" class="member-name-link">SpigotBuildMetadata(String, URI, String, String)</a> - Constructor for record class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></dt>
+<dd>
 <div class="block">Creates an instance of a <code>SpigotBuildMetadata</code> record class.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotDownloadsClient.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotDownloadsClient</a> - Class in <a href="nl/pim16aap2/lightkeeper/provisioning/package-summary.html">nl.pim16aap2.lightkeeper.provisioning</a></dt>
 <dd>
-<div class="block">Resolves BuildTools metadata for Spigot server preparation.</div>
+<div class="block">Resolves BuildTools release metadata for Spigot server preparation from the GitHub Releases REST API.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/SpigotDownloadsClient.html#%3Cinit%3E(java.lang.System.Logger,java.lang.String)" class="member-name-link">SpigotDownloadsClient(System.Logger, String)</a> - Constructor for class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/SpigotDownloadsClient.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotDownloadsClient</a></dt>
 <dd>
-<div class="block">Creates a resolver for Spigot BuildTools metadata.</div>
+<div class="block">Creates a resolver for Spigot BuildTools metadata using the GitHub Releases REST API.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/SpigotServerProvider.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">SpigotServerProvider</a> - Class in <a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/package-summary.html">nl.pim16aap2.lightkeeper.provisioning.serverprovider</a></dt>
 <dd>

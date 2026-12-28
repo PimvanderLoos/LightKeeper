@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/28e0d91b8fbe0d621973bc12881156c89631b438">28e0d91b8fbe</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/9cdb61d2642cd9a3569c5887977a372890d410c7">9cdb61d2642c</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -92,7 +92,12 @@ loadScripts(document, 'script');</script>
 <hr>
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">SpigotDownloadsClient</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Resolves BuildTools metadata for Spigot server preparation.</div>
+<div class="block">Resolves BuildTools release metadata for Spigot server preparation from the GitHub Releases REST API.
+ <p>
+ Metadata includes a stable build identity, the pinned <code>BuildTools.jar</code> asset download URI, and the optional
+ SHA-256 digest published by GitHub for checksum verification. When the <code>GITHUB_TOKEN</code> environment variable
+ (or fallback <code>GH_TOKEN</code> when <code>GITHUB_TOKEN</code> is unset or blank) is present and non-blank, it is sent as a
+ bearer token to the configured metadata origin to avoid unauthenticated GitHub API rate limits.</div>
 </section>
 <section class="summary">
 <ul class="summary-list">
@@ -107,7 +112,7 @@ loadScripts(document, 'script');</script>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.lang.System.Logger,java.lang.String)" class="member-name-link">SpigotDownloadsClient</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/System.Logger.html" title="class or interface in java.lang" class="external-link">System.Logger</a>&nbsp;log,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userAgent)</code></div>
 <div class="col-last even-row-color">
-<div class="block">Creates a resolver for Spigot BuildTools metadata.</div>
+<div class="block">Creates a resolver for Spigot BuildTools metadata using the GitHub Releases REST API.</div>
 </div>
 </div>
 </section>
@@ -126,7 +131,7 @@ loadScripts(document, 'script');</script>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Resolves the Spigot build metadata for a requested version.</div>
+<div class="block">Resolves the Spigot build metadata for a requested version from the latest BuildTools GitHub release.</div>
 </div>
 </div>
 </div>
@@ -150,7 +155,11 @@ loadScripts(document, 'script');</script>
 <h3>SpigotDownloadsClient</h3>
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">SpigotDownloadsClient</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/System.Logger.html" title="class or interface in java.lang" class="external-link">System.Logger</a>&nbsp;log,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userAgent)</span></div>
-<div class="block">Creates a resolver for Spigot BuildTools metadata.</div>
+<div class="block">Creates a resolver for Spigot BuildTools metadata using the GitHub Releases REST API.
+ <p>
+ Reads the optional <code>GITHUB_TOKEN</code> environment variable, falling back to <code>GH_TOKEN</code> when
+ <code>GITHUB_TOKEN</code> is unset or blank. When a non-blank token is found, it is attached as a bearer token on
+ same-origin metadata requests.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>log</code> - Diagnostic log sink.</dd>
@@ -171,14 +180,14 @@ loadScripts(document, 'script');</script>
 <h3>resolveBuild</h3>
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="SpigotBuildMetadata.html" title="class in nl.pim16aap2.lightkeeper.provisioning">SpigotBuildMetadata</a></span>&nbsp;<span class="element-name">resolveBuild</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;requestedVersion)</span>
                                  throws <span class="exceptions"><a href="ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></span></div>
-<div class="block">Resolves the Spigot build metadata for a requested version.</div>
+<div class="block">Resolves the Spigot build metadata for a requested version from the latest BuildTools GitHub release.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>requestedVersion</code> - Requested Minecraft version, or <code>latest-supported</code>.</dd>
 <dt>Returns:</dt>
-<dd>Resolved metadata for BuildTools.</dd>
+<dd>Resolved metadata for BuildTools, including its pinned asset download URI and optional SHA-256 digest.</dd>
 <dt>Throws:</dt>
-<dd><code><a href="ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - When version resolution fails.</dd>
+<dd><code><a href="ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - When version resolution, GitHub Releases API lookup, or asset metadata parsing fails.</dd>
 </dl>
 </section>
 </li>
