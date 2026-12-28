@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/c793add95201f1d372d090a4b9f95cb14250eee3">c793add95201</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/87a8249d471a537acfd690953be231df4e6c64e2">87a8249d471a</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -77,7 +77,8 @@ loadScripts(document, 'script');</script>
 <dd>Section</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html#afterAll(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">afterAll(ExtensionContext)</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html" title="class in nl.pim16aap2.lightkeeper.framework">LightkeeperExtension</a></dt>
 <dd>
-<div class="block">Closes shared framework state after all tests in the class.</div>
+<div class="block">Cleans up class-scoped state for <a href="nl/pim16aap2/lightkeeper/framework/ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> classes, or closes the class-owned server and session
+ for ordinary classes.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html#afterEach(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">afterEach(ExtensionContext)</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html" title="class in nl.pim16aap2.lightkeeper.framework">LightkeeperExtension</a></dt>
 <dd>
@@ -290,7 +291,7 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html#beforeAll(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">beforeAll(ExtensionContext)</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html" title="class in nl.pim16aap2.lightkeeper.framework">LightkeeperExtension</a></dt>
 <dd>
-<div class="block">Starts a shared framework when tests are not configured for per-method fresh servers.</div>
+<div class="block">Starts a class-shared framework eagerly for ordinary classes that have no <a href="nl/pim16aap2/lightkeeper/framework/FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> methods.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html#beforeEach(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">beforeEach(ExtensionContext)</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html" title="class in nl.pim16aap2.lightkeeper.framework">LightkeeperExtension</a></dt>
 <dd>
@@ -2005,7 +2006,7 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/FreshServer.html" class="type-name-link" title="annotation interface in nl.pim16aap2.lightkeeper.framework">FreshServer</a> - Annotation Interface in <a href="nl/pim16aap2/lightkeeper/framework/package-summary.html">nl.pim16aap2.lightkeeper.framework</a></dt>
 <dd>
-<div class="block">Marker annotation that forces a fresh server lifecycle.</div>
+<div class="block">Marker annotation that forces a fresh server process for an individual test method.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/InventorySnapshot.html#fromItems(java.util.List)" class="member-name-link">fromItems(List&lt;ItemSnapshot&gt;)</a> - Static method in record class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/InventorySnapshot.html" title="class in nl.pim16aap2.lightkeeper.framework">InventorySnapshot</a></dt>
 <dd>
@@ -3421,7 +3422,9 @@ loadScripts(document, 'script');</script>
 <div class="block">JUnit extension for framework lifecycle management.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html#%3Cinit%3E()" class="member-name-link">LightkeeperExtension()</a> - Constructor for class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html" title="class in nl.pim16aap2.lightkeeper.framework">LightkeeperExtension</a></dt>
-<dd>&nbsp;</dd>
+<dd>
+<div class="block">Creates the extension with the default runtime resolution and startup behavior.</div>
+</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/assertions/LightkeeperFrameworkAssert.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.framework.assertions">LightkeeperFrameworkAssert</a> - Class in <a href="nl/pim16aap2/lightkeeper/framework/assertions/package-summary.html">nl.pim16aap2.lightkeeper.framework.assertions</a></dt>
 <dd>
 <div class="block">Assertions for framework-level runtime state.</div>
@@ -5007,6 +5010,11 @@ loadScripts(document, 'script');</script>
 <dt><a href="nl/pim16aap2/lightkeeper/runtime/MavenBuildContext.html#retainProperties(java.util.Properties)" class="member-name-link">retainProperties(Properties)</a> - Static method in record class nl.pim16aap2.lightkeeper.runtime.<a href="nl/pim16aap2/lightkeeper/runtime/MavenBuildContext.html" title="class in nl.pim16aap2.lightkeeper.runtime">MavenBuildContext</a></dt>
 <dd>
 <div class="block">Selects the supported property subset without copying repository credentials or test/invocation controls.</div>
+</dd>
+<dt><a href="nl/pim16aap2/lightkeeper/framework/ReusableServer.html" class="type-name-link" title="annotation interface in nl.pim16aap2.lightkeeper.framework">ReusableServer</a> - Annotation Interface in <a href="nl/pim16aap2/lightkeeper/framework/package-summary.html">nl.pim16aap2.lightkeeper.framework</a></dt>
+<dd>
+<div class="block">Opt-in marker annotation that allows a test class to reuse a launch-scoped LightKeeper server process across
+ compatible <code>@ReusableServer</code> test classes in the same JUnit launch.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/PermissionControl.html#revoke(java.lang.String)" class="member-name-link">revoke(String)</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/PermissionControl.html" title="class in nl.pim16aap2.lightkeeper.framework">PermissionControl</a></dt>
 <dd>

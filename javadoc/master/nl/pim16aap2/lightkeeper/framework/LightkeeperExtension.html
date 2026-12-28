@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/c793add95201f1d372d090a4b9f95cb14250eee3">c793add95201</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/87a8249d471a537acfd690953be231df4e6c64e2">87a8249d471a</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -100,10 +100,16 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <div class="block">JUnit extension for framework lifecycle management.
  Direct launches package current producer inputs through Maven; live Failsafe runs use their own Maven export.
 
- <p>Discovered prepared runtimes are copied into a private mutable session for each test class. Methods normally
- share one process; <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> restarts the process against the same class session and retains its world
- state. Independent classes and JUnit launches start from the clean prepared inputs. An explicitly configured
- runtime manifest retains direct control over its existing server directory.
+ <p>By default, each test class is isolated: discovered prepared runtimes are copied into a private mutable session
+ per class, and an explicitly configured runtime manifest retains direct control over its existing server directory.
+ Ordinary methods share one process within their class, while <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> on a method restarts the process
+ against the same class session and retains its world state.
+
+ <p>Classes annotated with <a href="ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> opt into reusing a launch-scoped running server process (and its
+ private session) across compatible <code>@ReusableServer</code> classes in the same JUnit launch, with synthetic players
+ and captured server errors cleaned up between methods and classes. A <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a>-annotated method inside a
+ <code>@ReusableServer</code> class receives its own isolated fresh server process and session without stopping or
+ polluting the shared reusable server.
 
  <p>On test failure the extension writes a diagnostics bundle (test outcome, captured server errors, server
  console output and a redacted <code>index.html</code> overview) before cleanup — see <code>FailureDiagnosticsWriter</code>.
@@ -132,7 +138,9 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
 <div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E()" class="member-name-link">LightkeeperExtension</a>()</code></div>
-<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-last even-row-color">
+<div class="block">Creates the extension with the default runtime resolution and startup behavior.</div>
+</div>
 </div>
 </section>
 </li>
@@ -150,7 +158,8 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#afterAll(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">afterAll</a><wbr>(org.junit.jupiter.api.extension.ExtensionContext&nbsp;context)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Closes shared framework state after all tests in the class.</div>
+<div class="block">Cleans up class-scoped state for <a href="ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> classes, or closes the class-owned server and session
+ for ordinary classes.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#afterEach(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">afterEach</a><wbr>(org.junit.jupiter.api.extension.ExtensionContext&nbsp;context)</code></div>
@@ -160,7 +169,7 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#beforeAll(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">beforeAll</a><wbr>(org.junit.jupiter.api.extension.ExtensionContext&nbsp;context)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Starts a shared framework when tests are not configured for per-method fresh servers.</div>
+<div class="block">Starts a class-shared framework eagerly for ordinary classes that have no <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> methods.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#beforeEach(org.junit.jupiter.api.extension.ExtensionContext)" class="member-name-link">beforeEach</a><wbr>(org.junit.jupiter.api.extension.ExtensionContext&nbsp;context)</code></div>
@@ -203,6 +212,7 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <section class="detail" id="&lt;init&gt;()">
 <h3>LightkeeperExtension</h3>
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">LightkeeperExtension</span>()</div>
+<div class="block">Creates the extension with the default runtime resolution and startup behavior.</div>
 </section>
 </li>
 </ul>
@@ -217,10 +227,11 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <section class="detail" id="beforeAll(org.junit.jupiter.api.extension.ExtensionContext)">
 <h3>beforeAll</h3>
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">beforeAll</span><wbr><span class="parameters">(org.junit.jupiter.api.extension.ExtensionContext&nbsp;context)</span></div>
-<div class="block">Starts a shared framework when tests are not configured for per-method fresh servers.
+<div class="block">Starts a class-shared framework eagerly for ordinary classes that have no <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> methods.
 
- <p>Also validates the diagnostics configuration up front: a typo in <code>lightkeeper.diagnostics</code> must
- fail loudly here, before any server is provisioned — not during cleanup.</div>
+ <p><a href="ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> classes acquire their launch-scoped server lazily when a test or <code>@BeforeAll</code>
+ callback first needs it. Diagnostics configuration is always validated up front so a typo in
+ <code>lightkeeper.diagnostics</code> fails loudly before any server is provisioned.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code>beforeAll</code>&nbsp;in interface&nbsp;<code>org.junit.jupiter.api.extension.BeforeAllCallback</code></dd>
@@ -257,7 +268,8 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <section class="detail" id="afterAll(org.junit.jupiter.api.extension.ExtensionContext)">
 <h3>afterAll</h3>
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">afterAll</span><wbr><span class="parameters">(org.junit.jupiter.api.extension.ExtensionContext&nbsp;context)</span></div>
-<div class="block">Closes shared framework state after all tests in the class.</div>
+<div class="block">Cleans up class-scoped state for <a href="ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> classes, or closes the class-owned server and session
+ for ordinary classes.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code>afterAll</code>&nbsp;in interface&nbsp;<code>org.junit.jupiter.api.extension.AfterAllCallback</code></dd>
