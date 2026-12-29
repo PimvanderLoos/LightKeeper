@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/85dcb8907fff6f5f8515f9368371272c4a435149">85dcb8907fff</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/03407f304b7fcaacae5350935c867bf3d8469ab1">03407f304b7f</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -75,13 +75,8 @@ loadScripts(document, 'script');</script>
 <div class="block">Captures this JVM's operating-system identity.</div>
 </div>
 <div class="col-first odd-row-color"><code><a href="../ProcessIdentity.html" title="class in nl.pim16aap2.lightkeeper.runtime">ProcessIdentity</a></code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">BuildLeaseIdentity.</span><code><a href="../BuildLeaseIdentity.html#process()" class="member-name-link">process</a>()</code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">MavenRuntimeContext.</span><code><a href="../MavenRuntimeContext.html#producer()" class="member-name-link">producer</a>()</code></div>
 <div class="col-last odd-row-color">
-<div class="block">Returns the value of the <a href="../../../../../nl/pim16aap2/lightkeeper/runtime/BuildLeaseIdentity.html#param-process"><code>process</code></a> record component.</div>
-</div>
-<div class="col-first even-row-color"><code><a href="../ProcessIdentity.html" title="class in nl.pim16aap2.lightkeeper.runtime">ProcessIdentity</a></code></div>
-<div class="col-second even-row-color"><span class="type-name-label">MavenRuntimeContext.</span><code><a href="../MavenRuntimeContext.html#producer()" class="member-name-link">producer</a>()</code></div>
-<div class="col-last even-row-color">
 <div class="block">Returns the value of the <a href="../../../../../nl/pim16aap2/lightkeeper/runtime/MavenRuntimeContext.html#param-producer"><code>producer</code></a> record component.</div>
 </div>
 </div>
@@ -91,19 +86,12 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-second">Constructor</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color"><code>&nbsp;</code></div>
-<div class="col-second even-row-color"><code><a href="../BuildLeaseIdentity.html#%3Cinit%3E(java.lang.String,nl.pim16aap2.lightkeeper.runtime.ProcessIdentity,java.lang.String)" class="member-name-link">BuildLeaseIdentity</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;reactorDirectory,
- <a href="../ProcessIdentity.html" title="class in nl.pim16aap2.lightkeeper.runtime">ProcessIdentity</a>&nbsp;process,
- <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;nonce)</code></div>
-<div class="col-last even-row-color">
-<div class="block">Validates the output scope and process identity before publication.</div>
-</div>
-<div class="col-first odd-row-color"><code>&nbsp;</code></div>
-<div class="col-second odd-row-color"><code><a href="../MavenRuntimeContext.html#%3Cinit%3E(int,nl.pim16aap2.lightkeeper.runtime.EffectiveTestPlan,java.lang.String,nl.pim16aap2.lightkeeper.runtime.ProcessIdentity,java.lang.String)" class="member-name-link">MavenRuntimeContext</a><wbr>(int&nbsp;schemaVersion,
+<div class="col-second even-row-color"><code><a href="../MavenRuntimeContext.html#%3Cinit%3E(int,nl.pim16aap2.lightkeeper.runtime.EffectiveTestPlan,java.lang.String,nl.pim16aap2.lightkeeper.runtime.ProcessIdentity,java.lang.String)" class="member-name-link">MavenRuntimeContext</a><wbr>(int&nbsp;schemaVersion,
  <a href="../EffectiveTestPlan.html" title="class in nl.pim16aap2.lightkeeper.runtime">EffectiveTestPlan</a>&nbsp;plan,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;snapshotMetadataPath,
  <a href="../ProcessIdentity.html" title="class in nl.pim16aap2.lightkeeper.runtime">ProcessIdentity</a>&nbsp;producer,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;exportNonce)</code></div>
-<div class="col-last odd-row-color">
+<div class="col-last even-row-color">
 <div class="block">Validates export format, snapshot ownership and invocation identity.</div>
 </div>
 </div>
