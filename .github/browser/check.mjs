@@ -38,7 +38,26 @@ try {
     await page.getByRole('link', {name: 'Add LightKeeper to your plugin'}).click();
     assert.equal(new URL(page.url()).hash, '#add-to-your-plugin');
     assert.equal(await page.locator('#configure details[open]').count(), 0);
-    assert.ok(await page.locator('#maven-plugin #multi-module').isVisible());
+    assert.equal(await page.locator('#maven-plugin details[open]').count(), 0);
+    await page.locator('#single-module summary').click();
+    await page.getByRole('button', {name: 'Copy single-module LightKeeper plugin'}).click();
+    const single = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(single, /<goal>lock-build<\/goal>\s*<goal>prepare-server<\/goal>/);
+    await page.locator('#single-module summary').click();
+    await page.locator('#multi-module summary').click();
+    await page.getByRole('button', {name: 'Copy parent LightKeeper plugin'}).click();
+    const parent = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(parent, /<goal>lock-build<\/goal>/);
+    assert.doesNotMatch(parent, /prepare-server/);
+    await page.getByRole('button', {name: 'Copy test dependency on the plugin module'}).click();
+    const pluginDependency = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(pluginDependency, /<artifactId>packager<\/artifactId>/);
+    assert.match(pluginDependency, /<scope>test<\/scope>/);
+    await page.getByRole('button', {name: 'Copy test module LightKeeper plugin'}).click();
+    const preparation = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(preparation, /<goal>prepare-server<\/goal>/);
+    assert.match(preparation, /<pluginUnderTest>\s*<artifactId>packager<\/artifactId>/);
+    assert.doesNotMatch(preparation, /lock-build/);
     await page.getByText('Testing on multiple server types', {exact: true}).click();
     await page.getByRole('button', {name: 'Copy Run tests on Paper and Spigot'}).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
