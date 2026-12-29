@@ -84,7 +84,7 @@ public final class LightkeeperRuntimeResolver
         catch (IOException exception)
         {
             throw new IllegalStateException("Cannot resolve LightKeeper module for test output '" + output
-                + "'. Run 'mvn verify' once with the lock-build and prepare-server goals bound, or set -D"
+                + "'. Run 'mvn verify' once with prepare-server bound, or set -D"
                 + RUNTIME_MANIFEST_PROPERTY + "=<path> explicitly.", exception);
         }
     }

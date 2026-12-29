@@ -1,4 +1,4 @@
-package nl.pim16aap2.lightkeeper.maven.mojo.lockbuild;
+package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
 import nl.pim16aap2.lightkeeper.runtime.GeneratedMetadata;
 import nl.pim16aap2.lightkeeper.runtime.IdeRuntimePaths;
@@ -8,7 +8,10 @@ import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
 import nl.pim16aap2.lightkeeper.runtime.TestModuleAnchor;
 import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
+import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.project.MavenProject;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 import java.io.File;
@@ -18,25 +21,39 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-/** Writes Maven's effective test-module ownership and supported producer-build context at initialize. */
+/** Writes Maven's effective test-module ownership and supported producer-build context during server preparation. */
+@NullMarked
 final class ModuleTestPlanExporter
 {
+    /** Canonical Maven key for the plugin that owns server preparation. */
+    static final String PLUGIN_KEY = "nl.pim16aap2.lightkeeper:lightkeeper-maven-plugin";
+
     private ModuleTestPlanExporter()
     {
+    }
+
+    static List<PluginExecution> preparations(MavenProject project)
+    {
+        final Plugin plugin = project.getPlugin(PLUGIN_KEY);
+        return plugin == null ? List.of() : plugin.getExecutions().stream()
+            .filter(execution -> !"none".equals(execution.getPhase()))
+            .filter(execution -> execution.getGoals().contains("prepare-server"))
+            .toList();
+    }
+
+    static List<String> executionIds(MavenProject project)
+    {
+        return preparations(project).stream().map(PluginExecution::getId).distinct().toList();
     }
 
     static void write(MavenProject project, MavenSession session)
         throws IOException
     {
-        final List<String> executions = BuildGuardCoverage.preparations(project).stream()
-            .map(execution -> execution.getId())
-            .distinct()
-            .toList();
+        final List<String> executions = executionIds(project);
         if (executions.isEmpty())
         {
             return;
         }
-        BuildGuardCoverage.require(project, session);
 
         final Path module = project.getBasedir().toPath().toRealPath();
         IdeRuntimePaths.prepareStateDirectory(module);

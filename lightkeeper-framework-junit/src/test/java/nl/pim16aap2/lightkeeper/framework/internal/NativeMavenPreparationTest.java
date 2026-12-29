@@ -1,7 +1,6 @@
 package nl.pim16aap2.lightkeeper.framework.internal;
 
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSnapshots;
-import nl.pim16aap2.lightkeeper.runtime.BuildOutputLease;
 import nl.pim16aap2.lightkeeper.runtime.EffectiveTestPlan;
 import nl.pim16aap2.lightkeeper.runtime.GeneratedMetadata;
 import nl.pim16aap2.lightkeeper.runtime.MavenBuildContext;
@@ -11,10 +10,14 @@ import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
 import nl.pim16aap2.lightkeeper.runtime.ProcessIdentity;
 import nl.pim16aap2.lightkeeper.runtime.RuntimeManifest;
 import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.OutputStream;
@@ -35,16 +38,33 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+@ResourceLock(Resources.SYSTEM_PROPERTIES)
 @ExtendWith(MockitoExtension.class)
 class NativeMavenPreparationTest
 {
     @TempDir
     private Path root;
 
+    private @Nullable String surefireClasspath;
+
+    @BeforeEach
+    void simulateDirectJUnitLaunch()
+    {
+        surefireClasspath = System.clearProperty("surefire.test.class.path");
+    }
+
     @AfterEach
-    void clearExecutionSelection()
+    void restoreLaunchProperties()
     {
         System.clearProperty(NativeMavenPreparation.EXECUTION_PROPERTY);
+        if (surefireClasspath == null)
+        {
+            System.clearProperty("surefire.test.class.path");
+        }
+        else
+        {
+            System.setProperty("surefire.test.class.path", surefireClasspath);
+        }
     }
 
     @Test
@@ -98,6 +118,7 @@ class NativeMavenPreparationTest
         throws Exception
     {
         // setup
+        System.setProperty("surefire.test.class.path", root.toString());
         final ModuleTestPlan plan = plan("/missing/maven-must-not-run", List.of("default"));
         final Path server = Files.createDirectories(root.resolve("prepared"));
         final Path jar = Files.writeString(server.resolve("server.jar"), "actual-packaged-bytes");
@@ -129,17 +150,15 @@ class NativeMavenPreparationTest
     void prepare_shouldRejectSurefireBeforePackagingInsteadOfStartingANestedBuild()
     {
         // setup
+        System.setProperty("surefire.test.class.path", root.toString());
         final ModuleTestPlan plan = plan("/missing/maven-must-not-run", List.of("default"));
-        try (var lease = BuildOutputLease.acquire(root, Duration.ofSeconds(1)))
-        {
-            // execute
-            final Throwable failure = catchThrowable(() -> NativeMavenPreparation.prepare(plan));
 
-            // verify
-            assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessageContaining("Failsafe", "verify");
-            assertThat(lease.identity().process().matchesCurrentAncestry()).isTrue();
-            assertThat(root.resolve(".lightkeeper/launches")).doesNotExist();
-        }
+        // execute
+        final Throwable failure = catchThrowable(() -> NativeMavenPreparation.prepare(plan));
+
+        // verify
+        assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessageContaining("Failsafe", "verify");
+        assertThat(root.resolve(".lightkeeper/launches")).doesNotExist();
     }
 
     @Test

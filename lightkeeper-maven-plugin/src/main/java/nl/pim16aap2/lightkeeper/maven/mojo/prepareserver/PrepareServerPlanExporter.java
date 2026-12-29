@@ -1,6 +1,5 @@
 package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
-import nl.pim16aap2.lightkeeper.maven.mojo.lockbuild.BuildInvocationLeases;
 import nl.pim16aap2.lightkeeper.provisioning.assets.ResolvedPluginArtifact;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSnapshots;
 import nl.pim16aap2.lightkeeper.provisioning.util.FileUtil;
@@ -8,10 +7,8 @@ import nl.pim16aap2.lightkeeper.runtime.EffectiveTestPlan;
 import nl.pim16aap2.lightkeeper.runtime.GeneratedMetadata;
 import nl.pim16aap2.lightkeeper.runtime.MavenRuntimeContext;
 import nl.pim16aap2.lightkeeper.runtime.ModulePlanPaths;
-import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
 import nl.pim16aap2.lightkeeper.runtime.ProcessIdentity;
 import nl.pim16aap2.lightkeeper.runtime.RuntimeManifest;
-import org.apache.maven.execution.MavenSession;
 import org.apache.maven.project.MavenProject;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +21,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-/** Captures real packaged inputs under Maven's early lease and exports their immutable runtime context. */
+/** Captures real packaged inputs and exports their immutable runtime context. */
 final class PrepareServerPlanExporter
 {
     /** Normal Maven snapshots remain alive until every Failsafe fork in this invocation has finished. */
@@ -73,28 +70,28 @@ final class PrepareServerPlanExporter
             return false;
         }
         final String requested = Objects.requireNonNull(System.getenv(MavenRuntimeContext.BOOTSTRAP_EXECUTION_ENV));
-        final ModuleTestPlan plan = GeneratedMetadata.read(ModulePlanPaths.modulePlan(module), ModuleTestPlan.class);
+        // The IDE may have launched from a plan written before a POM or profile change.
+        final List<String> executions = ModuleTestPlanExporter.executionIds(project);
         if (!requested.isEmpty())
         {
-            if (!plan.executionIds().contains(requested))
+            if (!executions.contains(requested))
             {
                 throw new IllegalArgumentException("Unknown LightKeeper execution '" + requested
-                    + "'. Available executions: " + plan.executionIds());
+                    + "'. Available executions: " + executions);
             }
             return executionId.equals(requested);
         }
-        if (plan.defaultExecutionId() == null)
+        if (executions.size() != 1)
         {
-            throw new IllegalArgumentException("Multiple active LightKeeper preparations: " + plan.executionIds()
+            throw new IllegalArgumentException("Multiple active LightKeeper preparations: " + executions
                 + ". Select one with -Dlightkeeper.executionId=<execution-id>.");
         }
-        return executionId.equals(plan.defaultExecutionId());
+        return executionId.equals(executions.getFirst());
     }
 
     static void write(
-        @Nullable MavenProject project,
-        @Nullable MavenSession session,
-        @Nullable String executionId,
+        MavenProject project,
+        String executionId,
         EffectiveTestPlan.Target target,
         PrepareServerExecutionContext inputs,
         List<ResolvedPluginArtifact> plugins,
@@ -103,14 +100,6 @@ final class PrepareServerPlanExporter
     )
         throws IOException
     {
-        if (!BuildInvocationLeases.isHeld(session) || project == null)
-        {
-            if (isBootstrap())
-            {
-                throw new IllegalStateException("Automatic preparation requires an initialize-bound lock-build goal.");
-            }
-            return;
-        }
         final Path module = project.getBasedir().toPath().toRealPath();
         final List<EffectiveTestPlan.AssetInput> assets = new ArrayList<>();
         plugins.forEach(plugin -> assets.add(new EffectiveTestPlan.AssetInput(
@@ -125,7 +114,7 @@ final class PrepareServerPlanExporter
         }
         final EffectiveTestPlan plan = new EffectiveTestPlan(
             module.toString(),
-            Objects.requireNonNull(executionId, "Maven did not inject the prepare-server execution ID."),
+            executionId,
             inputs.normalizedServerType(),
             inputs.serverVersion(),
             target,

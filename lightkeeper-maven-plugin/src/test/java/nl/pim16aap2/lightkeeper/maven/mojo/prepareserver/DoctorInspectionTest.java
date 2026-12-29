@@ -96,7 +96,6 @@ class DoctorInspectionTest
     {
         // setup
         final MavenProject project = project();
-        project.getBuildPlugins().getFirst().getExecutions().getFirst().getGoals().remove("lock-build");
         project.getBuild().setPlugins(List.of(project.getBuildPlugins().getFirst()));
         project.getBuildPlugins().getFirst().setConfiguration(configuration("serverType", "unknown"));
         final MavenSession session = mock();
@@ -106,7 +105,7 @@ class DoctorInspectionTest
 
         // verify
         assertThat(findings).filteredOn(finding -> finding.level() == DoctorFinding.Level.ERROR)
-            .extracting(DoctorFinding::subject).containsExactly("Producer guards", "Failsafe", "Server default");
+            .extracting(DoctorFinding::subject).containsExactly("Failsafe", "Server default");
         assertThat(findings).filteredOn(finding -> finding.level() == DoctorFinding.Level.ERROR)
             .allSatisfy(finding -> assertThat(finding.action()).isNotBlank());
     }
@@ -329,7 +328,6 @@ class DoctorInspectionTest
         plugin.setGroupId("nl.pim16aap2.lightkeeper");
         plugin.setArtifactId("lightkeeper-maven-plugin");
         final PluginExecution prepare = new PluginExecution();
-        prepare.addGoal("lock-build");
         prepare.addGoal("prepare-server");
         plugin.addExecution(prepare);
         build.addPlugin(plugin);

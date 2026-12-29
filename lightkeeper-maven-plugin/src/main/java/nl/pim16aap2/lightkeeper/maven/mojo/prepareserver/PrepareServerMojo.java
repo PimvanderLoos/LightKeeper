@@ -50,7 +50,9 @@ import java.util.UUID;
 import static nl.pim16aap2.lightkeeper.maven.mojo.prepareserver.PrepareServerConfigurationValidator.*;
 
 /**
- * Resolves/caches a Minecraft test server installation and writes a runtime manifest for integration tests.
+ * Prepares a Minecraft server from packaged Maven artifacts and writes its runtime manifest.
+ * Bind this goal in the test module. Each execution publishes a snapshot for Failsafe and records
+ * the effective module and build settings for later direct JUnit launches.
  */
 @Mojo(
     name = "prepare-server",
@@ -344,16 +346,19 @@ public class PrepareServerMojo extends AbstractMojo
         );
         getLog().info("LK_PHASE: Exporting prepared runtime and isolated test inputs.");
         writeRuntimeManifest(runtimeManifest, executionContext.runtimeManifestPath());
-        PrepareServerPlanExporter.write(
-            project,
-            mavenSession,
-            executionId,
-            PrepareServerPlanExporter.target(project, pluginUnderTest, serverOnly),
-            executionContext,
-            resolvedPlugins,
-            configOverlayPath,
-            runtimeManifest
-        );
+        if (project != null && mavenSession != null && executionId != null)
+        {
+            ModuleTestPlanExporter.write(project, mavenSession);
+            PrepareServerPlanExporter.write(
+                project,
+                executionId,
+                PrepareServerPlanExporter.target(project, pluginUnderTest, serverOnly),
+                executionContext,
+                resolvedPlugins,
+                configOverlayPath,
+                runtimeManifest
+            );
+        }
     }
 
     /**

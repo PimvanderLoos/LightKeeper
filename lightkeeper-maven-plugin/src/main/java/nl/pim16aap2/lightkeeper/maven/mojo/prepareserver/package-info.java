@@ -6,6 +6,7 @@
  * integration test execution. The default target is the current module's actual packaged main artifact;
  * {@code pluginUnderTest} selects a declared producer dependency, classifier or explicit file instead.
  * Both {@code plugins} and local fixture JARs add plugins independently of this selection.
+ * Bind {@code prepare-server} in the test module to export the prepared server and module plan to JUnit.
  * Only {@code serverOnly} skips installation of the plugin under test.
  * Module-local fixture conventions and effective Failsafe skips keep ordinary setup concise while preserving
  * explicit asset sources and intentional server-only or plugin-load-failure tests.

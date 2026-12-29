@@ -1,7 +1,5 @@
 package nl.pim16aap2.lightkeeper.framework.internal;
 
-import nl.pim16aap2.lightkeeper.runtime.BuildLeaseIdentity;
-import nl.pim16aap2.lightkeeper.runtime.BuildOutputLease;
 import nl.pim16aap2.lightkeeper.runtime.GeneratedMetadata;
 import nl.pim16aap2.lightkeeper.runtime.MavenBuildContext;
 import nl.pim16aap2.lightkeeper.runtime.MavenRuntimeContext;
@@ -62,7 +60,13 @@ public final class NativeMavenPreparation
                     return new PreparedTestRuntime(context, null);
                 }
             }
-            rejectUnpreparedAncestor(plan);
+            // Surefire and Failsafe publish this marker in both forked and in-process test runs.
+            if (System.getProperty("surefire.test.class.path") != null)
+            {
+                throw new IllegalStateException("The outer Maven build has not captured packaged runtime '"
+                    + selectedExecution(plan) + "' for this module. "
+                    + "Run 'mvn verify' with Failsafe before launching JUnit directly.");
+            }
             return build(plan, requested);
         }
         catch (IOException exception)
@@ -217,7 +221,7 @@ public final class NativeMavenPreparation
         final String action = cause instanceof InterruptedException
             ? "Rerun the intended test when ready; the cancelled producer is stopped before preparation returns."
             : "Run normal Maven verify from the same reactor with the producer selected; "
-            + "fix the first error in maven.log. Use lightkeeper:doctor for configuration errors. "
+            + "fix the first error in maven.log. Run lightkeeper:doctor in the test module for configuration errors. "
             + "For a timeout, inspect the current phase before increasing lightkeeper.buildTimeoutSeconds.";
         final var failure = new IllegalStateException(detail, cause);
         final Path report = DiagnosticReport.write(launch, feedback.phase(), module.toString(), failure, action);
@@ -277,19 +281,6 @@ public final class NativeMavenPreparation
             !context.plan().executionId().equals(execution))
         {
             throw new IllegalStateException("Maven runtime export does not belong to the selected module/execution.");
-        }
-    }
-
-    private static void rejectUnpreparedAncestor(ModuleTestPlan plan)
-        throws IOException
-    {
-        final Path owner = BuildOutputLease.lockPath(Path.of(plan.moduleDirectory())).resolveSibling("owner.json");
-        if (Files.isRegularFile(owner) &&
-            GeneratedMetadata.read(owner, BuildLeaseIdentity.class).process().matchesCurrentAncestry())
-        {
-            throw new IllegalStateException("The outer Maven build has not captured packaged runtime '"
-                + selectedExecution(plan) + "' for this module. "
-                + "Run LightKeeper ITs with Failsafe using 'mvn verify', or launch JUnit directly after that setup.");
         }
     }
 
