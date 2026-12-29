@@ -37,6 +37,15 @@ final class PrepareServerConfigurationValidator
             .toLowerCase(Locale.ROOT);
     }
 
+    static void validateTargetSelection(boolean serverOnly, boolean hasPluginUnderTest)
+        throws MojoExecutionException
+    {
+        if (serverOnly && hasPluginUnderTest)
+        {
+            throw new MojoExecutionException("serverOnly=true cannot be combined with pluginUnderTest.");
+        }
+    }
+
     void validateConfiguration(
         @Nullable String configuredServerType,
         @Nullable String configuredUserAgent,

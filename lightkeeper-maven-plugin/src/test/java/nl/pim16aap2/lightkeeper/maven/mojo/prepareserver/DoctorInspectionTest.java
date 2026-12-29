@@ -51,6 +51,46 @@ class DoctorInspectionTest
     }
 
     @Test
+    void inspect_shouldSelectTheCurrentModuleWhenExtraPluginsAreConfigured()
+        throws Exception
+    {
+        // setup
+        final MavenProject project = project();
+        final Xpp3Dom config = new Xpp3Dom("configuration");
+        final Xpp3Dom plugins = new Xpp3Dom("plugins");
+        plugins.addChild(new Xpp3Dom("plugin"));
+        config.addChild(plugins);
+        project.getBuildPlugins().getFirst().setConfiguration(config);
+        final MavenSession session = session();
+
+        // execute
+        final var findings = inspect(project, session);
+
+        // verify
+        assertThat(findings).filteredOn(finding -> finding.subject().equals("Target selection"))
+            .singleElement().satisfies(finding -> assertThat(finding.detail()).contains("This module"));
+    }
+
+    @Test
+    void inspect_shouldRejectTargetInServerOnlyMode()
+        throws Exception
+    {
+        // setup
+        final MavenProject project = project();
+        final Xpp3Dom config = configuration("serverOnly", "true");
+        config.addChild(new Xpp3Dom("pluginUnderTest"));
+        project.getBuildPlugins().getFirst().setConfiguration(config);
+        final MavenSession session = session();
+
+        // execute
+        final var findings = inspect(project, session);
+
+        // verify
+        assertThat(findings).anyMatch(finding -> finding.level() == DoctorFinding.Level.ERROR &&
+            finding.detail().contains("serverOnly=true cannot be combined with pluginUnderTest"));
+    }
+
+    @Test
     void inspect_shouldReportSeveralIndependentSetupErrorsTogether()
         throws Exception
     {

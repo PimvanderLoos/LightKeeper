@@ -175,13 +175,17 @@ In your `pom.xml`, put these options inside the `<configuration>` of `lightkeepe
 `<executions>`. Use only the entries you need. Extra JARs in `src/test/lightkeeper/plugins/` and files in
 `src/test/lightkeeper/config/` are discovered automatically.
 
-When you list extra plugins explicitly, include `<pluginUnderTest/>` alongside `<plugins>` to install the current
-module's JAR too. In a separate test module, keep your [existing producer selection](../examples/reactor/e2e/pom.xml).
+LightKeeper installs the current module's packaged JAR by default. Both the local directory and the
+`<plugins>` list add plugins alongside it. Give each installed JAR a distinct filename.
+
+Use `<pluginUnderTest>` to select a different JAR. In a [separate test module](../examples/reactor/e2e/pom.xml),
+declare a test dependency on the module that packages the plugin and set `pluginUnderTest.artifactId` to that
+dependency's artifact ID. To run without a plugin under test, set `<serverOnly>true</serverOnly>` and omit
+`<pluginUnderTest>`. Extra plugins are still installed.
 
 ```xml
 
 <configuration>
-    <pluginUnderTest/>
     <worlds>
         <world>
             <name>fixture-world</name>
@@ -236,7 +240,6 @@ Merge these properties into the project's `<properties>` and the settings into t
 <configuration>
     <serverType>paper</serverType>
     <serverVersion>latest-supported</serverVersion>
-    <pluginUnderTest/>
     <plugins>
         <plugin>
             <sourceType>url</sourceType>

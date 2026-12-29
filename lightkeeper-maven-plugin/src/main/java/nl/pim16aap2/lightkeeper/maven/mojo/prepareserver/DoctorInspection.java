@@ -167,17 +167,14 @@ final class DoctorInspection
     private void inspectTarget(Xpp3Dom configuration)
         throws MojoExecutionException
     {
-        if (Boolean.parseBoolean(value(configuration, "serverOnly", "lightkeeper.serverOnly", "false")))
+        final boolean serverOnly = Boolean.parseBoolean(
+            value(configuration, "serverOnly", "lightkeeper.serverOnly", "false")
+        );
+        final Xpp3Dom target = configuration.getChild("pluginUnderTest");
+        PrepareServerConfigurationValidator.validateTargetSelection(serverOnly, target != null);
+        if (serverOnly)
         {
             add(OK, "Target", "Explicit server-only mode; no target plugin is required.", "");
-            return;
-        }
-        final Xpp3Dom target = configuration.getChild("pluginUnderTest");
-        final Xpp3Dom plugins = configuration.getChild("plugins");
-        if (target == null && plugins != null && plugins.getChildren().length > 0)
-        {
-            add(WARN, "Target", "Legacy asset-only plugin list; no plugin-under-test selection is inferred.",
-                "Keep this intentional setup, or add pluginUnderTest to select a target alongside the extra assets.");
             return;
         }
         final String path = optional(target, "path");

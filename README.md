@@ -83,6 +83,10 @@ Add this plugin inside `<build><plugins>` in the same POM. It prepares a Paper s
 </plugin>
 ```
 
+**Tests in a separate module?** Inherit `lock-build` from the parent and run `prepare-server` and Failsafe
+in the test module. Add a test dependency on the module that packages your plugin and select that dependency
+with `<pluginUnderTest>`. See the [multi-module example](examples/reactor/README.md).
+
 ### 3. Configure LightKeeper (optional)
 
 If Paper 1.21.11 and your plugin are enough, skip to step 4. Otherwise, add settings inside the
@@ -95,7 +99,7 @@ If Paper 1.21.11 and your plugin are enough, skip to step 4. Otherwise, add sett
 LightKeeper does not download dependencies listed in `plugin.yml`. Put extra JARs in
 `src/test/lightkeeper/plugins/` and server files in `src/test/lightkeeper/config/`, or
 [download a plugin such as Vault by URL and SHA-256](docs/usage-reference.md#example-testing-with-vault-on-paper).
-With an explicit `<plugins>` list, include `<pluginUnderTest/>` alongside it to install your own plugin too.
+LightKeeper installs entries in `<plugins>` alongside your own plugin.
 
 ### 4. Configure Maven Failsafe
 

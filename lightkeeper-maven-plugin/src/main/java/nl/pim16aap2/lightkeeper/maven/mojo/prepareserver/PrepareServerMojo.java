@@ -114,7 +114,7 @@ public class PrepareServerMojo extends AbstractMojo
     @Nullable
     private List<MavenProject> reactorProjects;
 
-    /** Authoritative plugin selection; omitted to use this project's actual packaged main artifact. */
+    /** Selects a dependency, classifier or file in place of this module's packaged main artifact. */
     @Parameter
     @Nullable
     private PluginUnderTestConfig pluginUnderTest;
@@ -244,6 +244,7 @@ public class PrepareServerMojo extends AbstractMojo
     @Nullable
     private List<PrepareServerWorldInputConfig> worlds;
 
+    /** Additional server plugins. The plugin under test is selected independently unless serverOnly is enabled. */
     @Parameter
     @Nullable
     private List<PrepareServerPluginArtifactConfig> plugins;
@@ -347,7 +348,7 @@ public class PrepareServerMojo extends AbstractMojo
             project,
             mavenSession,
             executionId,
-            PrepareServerPlanExporter.target(project, pluginUnderTest, serverOnly, usesLegacyPluginAssets()),
+            PrepareServerPlanExporter.target(project, pluginUnderTest, serverOnly),
             executionContext,
             resolvedPlugins,
             configOverlayPath,
@@ -718,13 +719,9 @@ public class PrepareServerMojo extends AbstractMojo
     private List<ResolvedPluginArtifact> resolvePreparedPlugins(PrepareServerExecutionContext context)
         throws MojoExecutionException
     {
-        if (serverOnly && pluginUnderTest != null)
-        {
-            throw new MojoExecutionException("serverOnly=true cannot be combined with pluginUnderTest.");
-        }
+        validateTargetSelection(serverOnly, pluginUnderTest != null);
         final List<ResolvedPluginArtifact> resolved = new ArrayList<>();
-        final boolean legacyPlugins = usesLegacyPluginAssets();
-        if (!serverOnly && !legacyPlugins)
+        if (!serverOnly)
         {
             final MavenProject currentProject = project;
             if (currentProject == null)
@@ -742,18 +739,8 @@ public class PrepareServerMojo extends AbstractMojo
             getLog().info("LK_TARGET: " + target.sourceDescription() + " at '" + target.sourceJar() + "'.");
             resolved.add(target);
         }
-        if (legacyPlugins && !serverOnly)
-        {
-            getLog().warn("Using legacy explicit plugins configuration. Select pluginUnderTest to enable target "
-                + "validation, or serverOnly=true for a server-only fixture.");
-        }
         resolved.addAll(resolvePluginArtifacts(context.pluginArtifactSpecs()));
         return PrepareServerAssetConventions.uniquePlugins(resolved, configOverlayPath);
-    }
-
-    private boolean usesLegacyPluginAssets()
-    {
-        return pluginUnderTest == null && plugins != null && !plugins.isEmpty();
     }
 
     private boolean failsafeIsSkipped()
