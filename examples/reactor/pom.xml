@@ -33,18 +33,6 @@
         </pluginRepository>
     </pluginRepositories>
     <build>
-        <plugins>
-            <plugin>
-                <groupId>nl.pim16aap2.lightkeeper</groupId>
-                <artifactId>lightkeeper-maven-plugin</artifactId>
-                <version>${lightkeeper.version}</version>
-                <executions>
-                    <execution>
-                        <goals><goal>lock-build</goal></goals>
-                    </execution>
-                </executions>
-            </plugin>
-        </plugins>
         <pluginManagement>
             <plugins>
             <plugin>

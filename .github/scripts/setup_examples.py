@@ -53,7 +53,6 @@ def build(plugins):
 def presets():
     """Return portable setup fragments and the exact executable first test."""
     single = read("examples/single-module/pom.xml")
-    reactor = read("examples/reactor/pom.xml")
     e2e = read("examples/reactor/e2e/pom.xml")
     version = element(read("pom.xml"), "m:version").text
     if element(single, "m:properties/m:lightkeeper.version").text != version:
@@ -81,7 +80,7 @@ def presets():
     return {
         "version": version,
         "single": text(shared + [dependencies, build([plugin(single, "lightkeeper-maven-plugin")] + runner)]),
-        "parent": text(shared + [build([plugin(reactor, "lightkeeper-maven-plugin")])]),
+        "parent": text(shared),
         "e2e": text([reactor_dependencies, build([preparation] + runner)]),
         "test": (ROOT / "examples/single-module/src/test/java/example/GettingStartedIT.java").read_text(),
     }
