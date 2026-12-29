@@ -3,6 +3,7 @@ package nl.pim16aap2.lightkeeper.framework;
 import nl.pim16aap2.lightkeeper.framework.internal.DefaultLightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.internal.FailureDiagnosticsWriter;
 import nl.pim16aap2.lightkeeper.framework.internal.ReusableServerSession;
+import nl.pim16aap2.lightkeeper.framework.internal.ServerConcurrencyLimiter;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSession;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.extension.AfterAllCallback;
@@ -25,15 +26,19 @@ import java.util.Locale;
  * Direct launches package current producer inputs through Maven; live Failsafe runs use their own Maven export.
  *
  * <p>By default, each test class is isolated: discovered prepared runtimes are copied into a private mutable session
- * per class, and an explicitly configured runtime manifest retains direct control over its existing server directory.
- * Ordinary methods share one process within their class, while {@link FreshServer} on a method restarts the process
- * against the same class session and retains its world state.
+ * per class so independent classes can run safely in parallel when JUnit class parallelism is enabled (keeping methods
+ * within each class sequential). Ordinary methods share one process within their class, while {@link FreshServer} on a
+ * method restarts the process against the same class session and retains its world state. Concurrently running
+ * Minecraft servers per JVM are capped by {@value #MAX_CONCURRENT_SERVERS_PROPERTY} (default {@code 2}). An explicitly
+ * configured runtime manifest retains direct control over its existing server directory for unannotated classes and
+ * serializes concurrent test classes sharing that directory.
  *
  * <p>Classes annotated with {@link ReusableServer} opt into reusing a launch-scoped running server process (and its
  * private session) across compatible {@code @ReusableServer} classes in the same JUnit launch, with synthetic players
- * and captured server errors cleaned up between methods and classes. A {@link FreshServer}-annotated method inside a
- * {@code @ReusableServer} class receives its own isolated fresh server process and session without stopping or
- * polluting the shared reusable server.
+ * and captured server errors cleaned up between methods and classes. Concurrent {@code @ReusableServer} classes
+ * serialize cleanly on their shared server while isolated classes run concurrently. A {@link FreshServer}-annotated
+ * method inside a {@code @ReusableServer} class receives its own isolated fresh server process and session without
+ * stopping or polluting the shared reusable server.
  *
  * <p>On test failure the extension writes a diagnostics bundle (test outcome, captured server errors, server
  * console output and a redacted {@code index.html} overview) before cleanup — see {@link FailureDiagnosticsWriter}.
@@ -49,6 +54,10 @@ public final class LightkeeperExtension implements
     AfterAllCallback,
     ParameterResolver
 {
+    /** System property limiting concurrently running Minecraft servers in this JVM (default {@code 2}). */
+    public static final String MAX_CONCURRENT_SERVERS_PROPERTY =
+        ServerConcurrencyLimiter.MAX_CONCURRENT_SERVERS_PROPERTY;
+
     private static final System.Logger LOG = System.getLogger(LightkeeperExtension.class.getName());
 
     private static final ExtensionContext.Namespace NAMESPACE =
@@ -80,13 +89,15 @@ public final class LightkeeperExtension implements
      * Starts a class-shared framework eagerly for ordinary classes that have no {@link FreshServer} methods.
      *
      * <p>{@link ReusableServer} classes acquire their launch-scoped server lazily when a test or {@code @BeforeAll}
-     * callback first needs it. Diagnostics configuration is always validated up front so a typo in
-     * {@code lightkeeper.diagnostics} fails loudly before any server is provisioned.
+     * callback first needs it. Diagnostics and concurrency configuration are always validated up front so a typo in
+     * {@code lightkeeper.diagnostics} or {@value #MAX_CONCURRENT_SERVERS_PROPERTY} fails loudly before any server is
+     * provisioned.
      */
     @Override
     public void beforeAll(ExtensionContext context)
     {
         diagnosticsMode();
+        ServerConcurrencyLimiter.configuredLimit();
         if (isReusableServerClass(context) || hasMethodLevelFreshServers(context))
         {
             return;

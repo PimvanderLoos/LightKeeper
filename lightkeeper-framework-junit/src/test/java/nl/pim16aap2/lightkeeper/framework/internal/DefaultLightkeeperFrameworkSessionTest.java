@@ -141,6 +141,55 @@ class DefaultLightkeeperFrameworkSessionTest
         verify(session).close();
     }
 
+    @Test
+    void start_shouldReleasePreAcquiredPermitWhenManifestValidationFails(@TempDir Path root)
+        throws Exception
+    {
+        // setup
+        final Path manifestPath = root.resolve("runtime-manifest.json");
+        new RuntimeManifestWriter().write(runtimeManifest(root), manifestPath);
+        final ServerConcurrencyLimiter limiter = new ServerConcurrencyLimiter(1);
+        final ServerConcurrencyLimiter.Permit permit = limiter.acquire();
+
+        // execute
+        final var failure = catchThrowable(() -> DefaultLightkeeperFramework.start(manifestPath, permit));
+
+        // verify
+        assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessageContaining("Server directory");
+        assertThat(limiter.activeCount()).isZero();
+    }
+
+    @Test
+    void close_shouldReleaseConcurrencyPermitAndDirectoryLeaseAfterStoppingServer(@TempDir Path root)
+        throws Exception
+    {
+        // setup
+        final ServerConcurrencyLimiter limiter = new ServerConcurrencyLimiter(1);
+        final ServerConcurrencyLimiter.Permit permit = limiter.acquire();
+        final ServerDirectoryGuard guard = new ServerDirectoryGuard();
+        final ServerDirectoryGuard.Lease lease = guard.acquire(root.resolve("explicit-server"));
+        final DefaultLightkeeperFramework framework = framework(root);
+        setField(framework, "concurrencyPermit", permit);
+        setField(framework, "directoryLease", lease);
+        doAnswer(invocation ->
+        {
+            assertThat(limiter.activeCount()).isEqualTo(1);
+            assertThat(guard.trackedDirectoryCount()).isEqualTo(1);
+            return null;
+        }).when(serverProcess).stop(DefaultLightkeeperFramework.SHUTDOWN_TIMEOUT);
+
+        // execute
+        framework.close();
+
+        // verify
+        final var order = inOrder(agentClient, serverProcess, session);
+        order.verify(agentClient).close();
+        order.verify(serverProcess).stop(DefaultLightkeeperFramework.SHUTDOWN_TIMEOUT);
+        order.verify(session).close();
+        assertThat(limiter.activeCount()).isZero();
+        assertThat(guard.trackedDirectoryCount()).isZero();
+    }
+
     private DefaultLightkeeperFramework framework(Path root)
         throws ReflectiveOperationException
     {
@@ -150,10 +199,16 @@ class DefaultLightkeeperFrameworkSessionTest
             agentClient,
             new PlayerScopeRegistry()
         );
-        final Field field = DefaultLightkeeperFramework.class.getDeclaredField("ownedSession");
-        field.setAccessible(true);
-        field.set(framework, session);
+        setField(framework, "ownedSession", session);
         return framework;
+    }
+
+    private static void setField(Object target, String fieldName, Object value)
+        throws ReflectiveOperationException
+    {
+        final Field field = DefaultLightkeeperFramework.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     private static RuntimeManifest runtimeManifest(Path root)

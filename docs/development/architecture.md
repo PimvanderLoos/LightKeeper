@@ -19,6 +19,14 @@ mutable session per class by default (or one launch-scoped session across opt-in
 restart preserves session files, while method-level `@FreshServer` inside `@ReusableServer` uses its own isolated
 session. See [LightkeeperExtension][] for cleanup and diagnostics, including how explicit manifests differ.
 
+Concurrency is governed in a strict lock order: **shared-resource lock** ([ServerDirectoryGuard][] for explicit
+manifests or [ReusableServerSession][] for `@ReusableServer` classes) → **concurrency permit**
+([ServerConcurrencyLimiter][], controlled by `lightkeeper.maxConcurrentServers`, default `2`) → **server start**.
+Acquiring the shared-resource lock first ensures waiting shared-server classes never hold concurrency slots needed by
+isolated parallel classes. For isolated sessions, permits are acquired before materializing [ServerSession][] so queued
+classes do not copy server trees or reserve ports early; each session holds a [ServerPortReservation][] from
+[TargetServerPropertiesConfigurer][] until `ServerSession.close()`.
+
 **Two classes are named MinecraftServerProcess.** For a hang preparing a base server, use
 [the provisioning process][provisioning-MinecraftServerProcess]. For a test server that leaks after JUnit exits,
 start with [the framework process][framework-junit-MinecraftServerProcess] and [OrphanReaper][].
@@ -32,7 +40,8 @@ The framework reaper protects the live test server.
 | Diagnose an unexpected prepare or skip | [PrepareServerSkipPolicy][] evaluates skip settings. Use [DoctorInspection][] for read-only setup diagnosis. |
 | Protect producer output or a shared server cache | [BuildInvocationLeases][] covers the Maven build. [ServerCacheLease][] protects server cache work. Both coordinate across processes. |
 | Build a deterministic cache identity | [CacheKeyUtil][] and [HashUtil][] live in provisioning. Distinguish shared prepared inputs from session-specific values. |
-| Capture, copy or dispose of a server | [ServerSnapshots][] captures and checks immutable input. [ServerSession][] owns the private copy, ports, socket and token. Preserve unrelated directories on cleanup. |
+| Capture, copy or dispose of a server | [ServerSnapshots][] captures and checks immutable input. [ServerSession][] owns the private copy, [ServerPortReservation][], socket and token. Preserve unrelated directories on cleanup. |
+| Cap parallel servers or serialize explicit manifests | [ServerConcurrencyLimiter][] enforces `lightkeeper.maxConcurrentServers`; [ServerDirectoryGuard][] serializes concurrent explicit-manifest classes sharing a directory. See [ServerConcurrencyLimiterTest][] and [consumer scenarios](../consumer-validation.md). |
 
 ## Framework and RPC
 
@@ -93,6 +102,12 @@ observation already supplies the data.
 [HashUtil]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/util/HashUtil.java
 [ServerSnapshots]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/session/ServerSnapshots.java
 [ServerSession]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/session/ServerSession.java
+[ServerPortReservation]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerPortReservation.java
+[TargetServerPropertiesConfigurer]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.java
+[ServerConcurrencyLimiter]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ServerConcurrencyLimiter.java
+[ServerDirectoryGuard]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ServerDirectoryGuard.java
+[ReusableServerSession]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ReusableServerSession.java
+[ServerConcurrencyLimiterTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/internal/ServerConcurrencyLimiterTest.java
 [FrameworkHandleFactory]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/FrameworkHandleFactory.java
 [PlayerScopeRegistry]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/PlayerScopeRegistry.java
 [FrameworkApiVisibilityTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/FrameworkApiVisibilityTest.java

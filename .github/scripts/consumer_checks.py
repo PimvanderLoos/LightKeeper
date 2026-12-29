@@ -124,10 +124,41 @@ class ConsumerChecks:
         require("LK_PROGRESS: Compiling production inputs" in log and "cache" in log
                 and "Server and agent ready for tests" in log,
                 "Native launch did not expose actual build/cache/startup progress")
+        self.parallel_classes(root, cp, platform, expected)
         if platform == "paper":
             self.single_launch_cases(root, cp, expected)
         self.completed.append(f"{platform}: ordinary unit, normal Failsafe, native source/POM/resource freshness")
         return root, cp
+
+    def parallel_classes(self, root, cp, platform, expected):
+        selectors = [
+            "example.SourceFreshnessIT",
+            "example.FreshSessionIT",
+            "example.ReusableSessionFirstIT",
+            "example.ReusableSessionSecondIT",
+            "example.IndependentSessionIT",
+        ]
+        log = self.native(
+            root, cp, platform + "-native-parallel-classes", expected, selectors, 6,
+            jvm=[
+                f"-Dexpected.platform={platform.upper()}",
+                "-Djunit.jupiter.execution.parallel.enabled=true",
+                "-Djunit.jupiter.execution.parallel.mode.default=same_thread",
+                "-Djunit.jupiter.execution.parallel.mode.classes.default=concurrent",
+                "-Djunit.jupiter.execution.parallel.config.strategy=fixed",
+                "-Djunit.jupiter.execution.parallel.config.fixed.parallelism=4",
+                "-Dlightkeeper.maxConcurrentServers=2",
+                "-Dconsumer.expectParallelServers=true",
+                "-Dconsumer.expectedParallelDirectories=4",
+            ],
+        )
+        require(log.count("LK_BUILD:") == 1, "Parallel classes did not share one producer build")
+        require("fresh-process-and-restart-retain-world=true" in log and
+                "reusable-classes-shared-server=true" in log and
+                "independent-class-clean-world=true" in log and
+                "SESSION_PROOF parallel-peak-servers=2 distinct-directories=4 distinct-concurrent-ports=true" in log,
+                "Parallel session isolation/reuse/restart/overlap proof missing")
+        self.completed.append(f"{platform}: parallel JUnit test classes with maxConcurrentServers=2")
 
     def single_launch_cases(self, root, cp, expected):
         selectors = [

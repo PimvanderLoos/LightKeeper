@@ -8,7 +8,7 @@
 | Handler, dispatch or client failure | [AgentRequestDispatcherTest][], [UdsAgentClientTest][] | A domain action is routed correctly or a structured error reaches the caller. |
 | Framework logic or custom assertions | [PlayerHandleTest][], [ItemContainerAssertionsTest][] | Delegation, live versus frozen observations, failure messages and matching semantics. |
 | A real Bukkit effect or server interaction | [LightkeeperBotIT][], [LightkeeperItemAssertionsIT][] | The agent and client work together on Paper and Spigot. Use `lightkeeper-spigot-test-plugin` for fixture commands and GUI behavior. |
-| Maven packaging, IDE launch or class isolation | [NativeMavenPreparationTest][] and [consumer scenarios](../consumer-validation.md) | The focused unit test checks the decision. An external consumer can exercise the actual artifact and launch path. |
+| Maven packaging, IDE launch or class isolation | [NativeMavenPreparationTest][], [ServerConcurrencyLimiterTest][] and [consumer scenarios](../consumer-validation.md) | Unit tests check lifecycle/concurrency guards; external consumer checks prove concurrent isolated and reusable classes on Paper and Spigot. |
 
 For a new RPC, cover the affected layers together as described in [the player action example](architecture.md#add-a-player-action).
 For a local bug, first reproduce it at the narrowest boundary that exhibits it. Cover both expected and invalid
@@ -123,3 +123,4 @@ For another release, consult [CI](../../.github/workflows/build.yml) for the ser
 [AbstractItemContainerAssert]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/assertions/AbstractItemContainerAssert.java
 [EventuallyTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/assertions/EventuallyTest.java
 [LightkeeperRuntimeResolverTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/LightkeeperRuntimeResolverTest.java
+[ServerConcurrencyLimiterTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/internal/ServerConcurrencyLimiterTest.java

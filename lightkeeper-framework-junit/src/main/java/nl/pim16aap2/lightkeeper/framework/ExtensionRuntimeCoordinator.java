@@ -6,6 +6,7 @@ import nl.pim16aap2.lightkeeper.framework.internal.NativeMavenPreparation;
 import nl.pim16aap2.lightkeeper.framework.internal.PreparedTestRuntime;
 import nl.pim16aap2.lightkeeper.framework.internal.ReusableServerSession;
 import nl.pim16aap2.lightkeeper.framework.internal.RuntimePreparation;
+import nl.pim16aap2.lightkeeper.framework.internal.ServerConcurrencyLimiter;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSession;
 import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
 import org.jspecify.annotations.Nullable;
@@ -41,7 +42,11 @@ final class ExtensionRuntimeCoordinator
         final List<Object> reusableKey = reusableServerKey(resolved);
         return context.getRoot().getStore(namespace).computeIfAbsent(
             reusableKey,
-            ignored -> new ReusableServerSession(sessionSupplier, runtimeSupport::startFramework),
+            ignored -> new ReusableServerSession(
+                sessionSupplier,
+                () -> runtimeSupport.acquireConcurrencyPermit(true),
+                runtimeSupport::startSessionFramework
+            ),
             ReusableServerSession.class
         );
     }
@@ -50,17 +55,25 @@ final class ExtensionRuntimeCoordinator
     {
         final LightkeeperRuntimeResolver.ResolvedRuntime resolved =
             runtimeSupport.resolveRuntime(context.getRequiredTestClass());
-        final ServerSession methodSession = createSessionSupplier(context, resolved).get();
+        final Supplier<ServerSession> sessionSupplier = createSessionSupplier(context, resolved);
+        final ServerConcurrencyLimiter.Permit concurrencyPermit = runtimeSupport.acquireConcurrencyPermit(false);
+        @Nullable ServerSession methodSession = null;
         try
         {
-            final ILightkeeperFramework framework = runtimeSupport.startFramework(methodSession.manifestPath());
+            methodSession = sessionSupplier.get();
+            final ILightkeeperFramework framework =
+                runtimeSupport.startSessionFramework(methodSession.manifestPath(), concurrencyPermit);
             return new IsolatedMethodRuntime(methodSession, framework);
         }
-        catch (RuntimeException exception)
+        catch (RuntimeException | Error failure)
         {
-            methodSession.preserve();
-            closeSessionSuppressing(methodSession, exception);
-            throw exception;
+            concurrencyPermit.close();
+            if (methodSession != null)
+            {
+                methodSession.preserve();
+                closeSessionSuppressing(methodSession, failure);
+            }
+            throw failure;
         }
     }
 
@@ -77,19 +90,25 @@ final class ExtensionRuntimeCoordinator
             return runtimeSupport.startFramework(Objects.requireNonNull(resolved.manifestPath()));
         }
         final RuntimePreparation preparation = getOrCreateRuntimePreparation(context, plan);
-        final ServerSession session = classStore.computeIfAbsent(
-            sessionKey,
-            ignored -> runtimeSupport.createModuleSession(preparation),
-            ServerSession.class
-        );
+        final ServerConcurrencyLimiter.Permit concurrencyPermit = runtimeSupport.acquireConcurrencyPermit(false);
+        @Nullable ServerSession session = null;
         try
         {
-            return runtimeSupport.startFramework(session.manifestPath());
+            session = classStore.computeIfAbsent(
+                sessionKey,
+                ignored -> runtimeSupport.createModuleSession(preparation),
+                ServerSession.class
+            );
+            return runtimeSupport.startSessionFramework(session.manifestPath(), concurrencyPermit);
         }
-        catch (RuntimeException exception)
+        catch (RuntimeException | Error failure)
         {
-            session.preserve();
-            throw exception;
+            concurrencyPermit.close();
+            if (session != null)
+            {
+                session.preserve();
+            }
+            throw failure;
         }
     }
 
@@ -143,7 +162,7 @@ final class ExtensionRuntimeCoordinator
 
     @SuppressWarnings({"PMD.CompareObjectsWithEquals", "ReferenceEquality"})
         // Throwable forbids suppressing the same instance; exception equality may be overridden independently.
-    private static void closeSessionSuppressing(ServerSession session, RuntimeException primaryFailure)
+    private static void closeSessionSuppressing(ServerSession session, Throwable primaryFailure)
     {
         try
         {
@@ -171,6 +190,18 @@ final class ExtensionRuntimeCoordinator
 
         ILightkeeperFramework startFramework(Path manifestPath);
 
+        default ServerConcurrencyLimiter.Permit acquireConcurrencyPermit(boolean reusable)
+        {
+            return ServerConcurrencyLimiter.noOpPermit();
+        }
+
+        default ILightkeeperFramework startSessionFramework(
+            Path manifestPath,
+            ServerConcurrencyLimiter.Permit concurrencyPermit)
+        {
+            return startFramework(manifestPath);
+        }
+
         ServerSession createModuleSession(RuntimePreparation preparation);
 
         ServerSession createExplicitManifestSession(ExplicitManifestSnapshot snapshot);
@@ -190,6 +221,20 @@ final class ExtensionRuntimeCoordinator
         public ILightkeeperFramework startFramework(Path manifestPath)
         {
             return DefaultLightkeeperFramework.start(manifestPath);
+        }
+
+        @Override
+        public ServerConcurrencyLimiter.Permit acquireConcurrencyPermit(boolean reusable)
+        {
+            return ServerConcurrencyLimiter.acquireGlobal(reusable);
+        }
+
+        @Override
+        public ILightkeeperFramework startSessionFramework(
+            Path manifestPath,
+            ServerConcurrencyLimiter.Permit concurrencyPermit)
+        {
+            return DefaultLightkeeperFramework.start(manifestPath, concurrencyPermit);
         }
 
         @Override

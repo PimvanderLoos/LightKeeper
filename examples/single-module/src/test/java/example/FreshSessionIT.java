@@ -21,15 +21,18 @@ class FreshSessionIT
     @Order(1)
     void firstMethod_shouldWriteWorldState(ILightkeeperFramework framework)
     {
-        // setup
-        final var world = framework.worlds().main();
-        final var location = new BlockPos(0, 240, 0);
+        try (var ignored = ParallelOverlapProbe.enter(framework))
+        {
+            // setup
+            final var world = framework.worlds().main();
+            final var location = new BlockPos(0, 240, 0);
 
-        // execute
-        world.setBlockAt(location, "minecraft:diamond_block");
+            // execute
+            world.setBlockAt(location, "minecraft:diamond_block");
 
-        // verify
-        assertThat(world.blockTypeAt(location)).isEqualTo("minecraft:diamond_block");
+            // verify
+            assertThat(world.blockTypeAt(location)).isEqualTo("minecraft:diamond_block");
+        }
     }
 
     @Test

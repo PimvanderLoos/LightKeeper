@@ -8,6 +8,10 @@ import org.junit.jupiter.api.Test;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.*;
@@ -152,6 +156,142 @@ class ReusableServerSessionTest
         assertThat(thrown).isSameAs(closeFailure);
         verify(session, times(1)).preserve();
         verify(session, times(1)).close();
+    }
+
+    @Test
+    void acquireForClass_shouldSerializeConcurrentClassesAndLeaveRemainingConcurrencySlotsFree()
+        throws Exception
+    {
+        // setup
+        final ServerSession session = mock(ServerSession.class);
+        when(session.manifestPath()).thenReturn(Path.of("/tmp/reusable/parallel.json"));
+        final ServerConcurrencyLimiter limiter = new ServerConcurrencyLimiter(2);
+        final ILightkeeperFramework framework = mock(ILightkeeperFramework.class);
+        final AtomicInteger starts = new AtomicInteger();
+        final AtomicInteger concurrentClasses = new AtomicInteger();
+        final AtomicInteger peakConcurrentClasses = new AtomicInteger();
+        final CountDownLatch firstEntered = new CountDownLatch(1);
+        final CountDownLatch releaseFirst = new CountDownLatch(1);
+
+        final ReusableServerSession reusable = new ReusableServerSession(
+            () -> session,
+            () -> limiter.acquire(true),
+            (manifestPath, permit) ->
+            {
+                starts.incrementAndGet();
+                doAnswer(invocation ->
+                {
+                    permit.close();
+                    return null;
+                }).when(framework).close();
+                return framework;
+            }
+        );
+
+        // execute
+        try (var executor = Executors.newFixedThreadPool(2))
+        {
+            final Future<ILightkeeperFramework> first = executor.submit(() ->
+            {
+                final ILightkeeperFramework acquired = reusable.acquireForClass("class-1");
+                try
+                {
+                    peakConcurrentClasses.accumulateAndGet(concurrentClasses.incrementAndGet(), Math::max);
+                    firstEntered.countDown();
+                    assertThat(releaseFirst.await(5, TimeUnit.SECONDS)).isTrue();
+                    concurrentClasses.decrementAndGet();
+                    return acquired;
+                }
+                finally
+                {
+                    reusable.releaseAfterClass("class-1", false);
+                }
+            });
+            assertThat(firstEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            final Future<ILightkeeperFramework> second = executor.submit(() ->
+            {
+                final ILightkeeperFramework acquired = reusable.acquireForClass("class-2");
+                try
+                {
+                    peakConcurrentClasses.accumulateAndGet(concurrentClasses.incrementAndGet(), Math::max);
+                    concurrentClasses.decrementAndGet();
+                    return acquired;
+                }
+                finally
+                {
+                    reusable.releaseAfterClass("class-2", false);
+                }
+            });
+
+            Thread.sleep(50L);
+            assertThat(second.isDone()).isFalse();
+            assertThat(limiter.activeCount()).isEqualTo(1);
+
+            // An isolated class can concurrently take the remaining permit while class-2 waits on the reusable lease.
+            try (ServerConcurrencyLimiter.Permit isolatedPermit = limiter.acquire(false))
+            {
+                assertThat(isolatedPermit).isNotNull();
+                assertThat(limiter.activeCount()).isEqualTo(2);
+            }
+
+            releaseFirst.countDown();
+            assertThat(first.get(5, TimeUnit.SECONDS)).isSameAs(framework);
+            assertThat(second.get(5, TimeUnit.SECONDS)).isSameAs(framework);
+        }
+        reusable.close();
+
+        // verify
+        assertThat(peakConcurrentClasses).hasValue(1);
+        assertThat(starts).hasValue(1);
+        assertThat(limiter.activeCount()).isZero();
+        verify(session, times(1)).close();
+    }
+
+    @Test
+    void acquireForClass_shouldReleasePermitAndClassLeaseOnStartupFailure()
+    {
+        // setup
+        final Path failingManifestPath = Path.of("/tmp/reusable/fail.json");
+        final ServerSession failingSession = mock(ServerSession.class);
+        final ServerSession recoveredSession = mock(ServerSession.class);
+        when(failingSession.manifestPath()).thenReturn(failingManifestPath);
+        when(recoveredSession.manifestPath()).thenReturn(Path.of("/tmp/reusable/ok.json"));
+        final ServerConcurrencyLimiter limiter = new ServerConcurrencyLimiter(1);
+        final ILightkeeperFramework recoveredFramework = mock(ILightkeeperFramework.class);
+        final AtomicInteger attempts = new AtomicInteger();
+
+        final ReusableServerSession reusable = new ReusableServerSession(
+            () -> attempts.getAndIncrement() == 0 ? failingSession : recoveredSession,
+            () -> limiter.acquire(true),
+            (manifestPath, permit) ->
+            {
+                if (manifestPath.equals(failingManifestPath))
+                {
+                    throw new IllegalStateException("boot failed");
+                }
+                doAnswer(invocation ->
+                {
+                    permit.close();
+                    return null;
+                }).when(recoveredFramework).close();
+                return recoveredFramework;
+            }
+        );
+
+        // execute
+        final Throwable failure = catchThrowable(() -> reusable.acquireForClass("class-1"));
+        final ILightkeeperFramework recovered = reusable.acquireForClass("class-2");
+        reusable.releaseAfterClass("class-2", false);
+        reusable.close();
+
+        // verify
+        assertThat(failure).isInstanceOf(IllegalStateException.class).hasMessage("boot failed");
+        assertThat(recovered).isSameAs(recoveredFramework);
+        assertThat(limiter.activeCount()).isZero();
+        verify(failingSession, times(1)).preserve();
+        verify(failingSession, times(1)).close();
+        verify(recoveredSession, times(1)).close();
     }
 
     private static RuntimeManifest runtimeManifest()

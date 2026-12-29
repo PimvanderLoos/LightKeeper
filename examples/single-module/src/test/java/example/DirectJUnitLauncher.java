@@ -33,5 +33,6 @@ public final class DirectJUnitLauncher
         {
             throw new AssertionError("Direct JUnit launch failed");
         }
+        ParallelOverlapProbe.verifyAfterLaunch();
     }
 }
