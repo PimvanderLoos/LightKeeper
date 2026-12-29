@@ -7,7 +7,7 @@ No LightKeeper IDE plugin, IDE before-launch task, manifest VM option or `lightk
 ## Initial setup
 
 Use Java 21, Maven 3.9+, and Linux/macOS for the supported Unix-domain-socket transport. Add the starter test dependency
-and bind both `lock-build` and `prepare-server`, plus Failsafe with `failIfNoTests=true`, as in the
+and bind `prepare-server`, plus Failsafe with `failIfNoTests=true`, as in the
 [main README](../README.md#quick-start). No execution ID or explicit phase is needed in a single-module plugin.
 
 1. Run `mvn verify` in the plugin project. For a reactor, use the root command below.
@@ -18,11 +18,9 @@ and bind both `lock-build` and `prepare-server`, plus Failsafe with `failIfNoTes
 mvn -pl :my-plugin-e2e -am verify
 ```
 
-In a reactor, inherit **only the lightweight `lock-build` goal** from the parent. Bind `prepare-server` in the test
-module, declare a test-scoped dependency on the producer and select it with `pluginUnderTest.artifactId`. All selected
-producer modules must run the guard before modifying production outputs. A missing upstream guard fails with the
-producer identity and the required parent configuration. Advanced generators that modify outputs before initialize
-must order the guard before those mutations too.
+In a reactor, bind `prepare-server` and Failsafe in the test module. Declare a test-scoped dependency on the
+module that packages the plugin and select it with `pluginUnderTest.artifactId`. The parent can share the
+version and repositories. Only the test module needs the LightKeeper plugin.
 
 Maven's lifecycle, dependency graph and actual artifact registration remain authoritative. LightKeeper does not zip
 IDE class directories, infer JAR names or install your producer. Shade/Assembly replacements and attached artifacts
@@ -32,22 +30,25 @@ are selected from the current Maven invocation. A stale installed copy does not 
 
 A Failsafe test recognizes the immutable export from its actual ancestor Maven JVM by PID and start time. It uses that
 invocation's current snapshot without starting another producer build. A leftover metadata file from an earlier build
-does not enable this shortcut.
+does not enable this shortcut. Surefire and Failsafe set `surefire.test.class.path`. Without a current
+export, LightKeeper rejects those Maven test launches to prevent a nested build.
 
 A direct JUnit launch invokes Maven from the retained reactor POM, selects the test module with `-pl` and its upstreams
 with `-am`, and runs through `pre-integration-test`. Unit/IT execution is suppressed in that preparation child. Maven
-re-evaluates the current POM, performs compilation/filtering/packaging and prepares the selected runtime. The child
-holds the selected modules' output leases through packaging, immutable capture and successful Maven exit. JUnit accepts only its own unique export
-after a successful build; build failures never fall back to an old runtime.
+re-evaluates the current POM, performs compilation/filtering/packaging and prepares the selected runtime.
+JUnit accepts only its own unique export after a successful build. Failed builds never fall back to an old runtime.
 
 Preparation runs once per selected module/variant within a JUnit launch. Multiple test classes share immutable inputs
 and by default copy them into separate mutable class sessions; classes annotated with `@ReusableServer` share one
-launch-scoped running server session per compatible runtime. Separate launches serialize producer preparation and may
-run Minecraft concurrently afterwards. Shared server caches also use kernel leases through rebuild, pruning and copying.
+launch-scoped running server session per compatible runtime.
 
-Deleted source/resource outputs are refreshed before Maven rebuilds changed production inputs, so a deleted resource
-cannot survive silently in `target/classes`. Unchanged inputs retain incremental output. This refresh leaves test
-classes in place; packaging still runs for every direct JUnit launch.
+**Run one build at a time per checkout.** Another IDE launch can start a second Maven build that writes to the
+same outputs. Wait for packaging and preparation to finish, or use separate worktrees. A previously started
+direct JUnit session keeps its private copy of the packaged plugin. Shared server caches remain protected
+during rebuild, pruning and copying.
+
+Maven manages incremental compilation and resource copying. After deleting or renaming a class or resource,
+run `mvn clean verify` once to clear stale files before launching from the IDE.
 
 ## Build context and variants
 
@@ -67,8 +68,8 @@ variant explicitly with `-Dlightkeeper.executionId=<execution-id>`; ambiguity ne
 For independent Paper/Spigot profiles, run initial setup with the desired profile. A later POM change is evaluated by
 the preparation child, including a renamed single default execution.
 
-`lightkeeper.buildTimeoutSeconds` controls the producer-build timeout and checkout-lease wait; the default is 300
-seconds. Cancellation terminates the owned Maven child tree and waits up to five seconds for exit, then restores
+`lightkeeper.buildTimeoutSeconds` limits the Maven process started by JUnit to 300 seconds by default.
+Cancellation terminates the owned Maven child tree and waits up to five seconds for exit, then restores
 the caller's interrupt status. Repeated interrupts do not abandon that cleanup wait. A watchdog also guards the
 child if the test JVM dies.
 
@@ -87,18 +88,14 @@ classes share live world and server state, reserve it for sequential, well-behav
 destructive lifecycle tests unannotated. A `@FreshServer` method inside a `@ReusableServer` class starts its own
 isolated fresh server process and session without stopping or polluting the shared reusable server.
 
-Maven acquires all selected module leases in canonical path order and retains them until its JVM exits. Root and
-submodule entry points therefore coordinate the same output files, including with Maven `-T` and several IT modules.
-Another cooperating build with overlapping modules can wait through Maven IT execution; this preserves the current
-invocation's artifacts for every later snapshot. A direct JUnit preparation child exits before Minecraft starts, so
-its runtime session holds no producer locks. Cache leases are released after copying. The current-build bridge
-supports the standard Maven CLI/wrapper process, rather than a persistent daemon or embedded multi-invocation JVM.
+The Maven process launched by direct JUnit exits before Minecraft starts. Use the standard Maven CLI or
+wrapper. Persistent daemons and embedded multi-invocation JVMs are unsupported.
 
 Successful `.lightkeeper/sessions/` directories (for both class sessions and launch-scoped reusable sessions) are
 removed after the process stops. Failed sessions remain for diagnosis; framework diagnostics are written under
 `target/lightkeeper-reports/`. Native launch snapshots and metadata are removed when the JUnit launch closes. Normal
 Maven snapshots survive the invocation's Failsafe forks and are removed at Maven exit. A hard-killed build can leave
-diagnostic/generated files behind, but its kernel locks expire with the owning process and those files never authorize
+diagnostic/generated files behind, but those files never authorize
 reuse by a later native launch.
 
 `-Dlightkeeper.runtimeManifestPath=/absolute/path/runtime-manifest.json` and `Lightkeeper.start(Path)` remain
@@ -139,7 +136,7 @@ Because a launch-scoped `@ReusableServer` keeps one concurrency slot pinned unti
 `lightkeeper.maxConcurrentServers` to at least `2` (the default) when mixing `@ReusableServer` with isolated classes
 or `@FreshServer` methods.
 
-Parallel class execution for unannotated classes requires automatic discovery (`lock-build` + `prepare-server`).
+Parallel class execution for unannotated classes requires automatic discovery (`prepare-server`).
 Explicit manifests (`-Dlightkeeper.runtimeManifestPath`) share one mutable directory for unannotated classes and
 therefore serialize automatically instead of running concurrently.
 
@@ -147,7 +144,7 @@ therefore serialize automatically instead of running concurrently.
 
 | Symptom | Action |
 | --- | --- |
-| Missing module ownership anchor | Bind `lock-build` and `prepare-server`, then run normal `mvn verify` once. |
+| Missing module ownership anchor | Bind `prepare-server`, then run normal `mvn verify` once. |
 | Preparation build failed | Open the reported `.lightkeeper/launches/<id>/maven.log`, fix the producer build and rerun JUnit. |
 | Several active preparations | Select `lightkeeper.executionId` or activate one server profile. |
 | Direct `mvn -Dtest=... test` runs before packaging | Use standard Failsafe: `mvn "-Dit.test=MyPluginIT#method" verify`, or direct JUnit. |

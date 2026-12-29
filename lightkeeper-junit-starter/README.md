@@ -51,7 +51,6 @@ Bind server preparation in that module:
     <executions>
         <execution>
             <goals>
-                <goal>lock-build</goal>
                 <goal>prepare-server</goal>
             </goals>
         </execution>

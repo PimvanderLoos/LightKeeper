@@ -9,9 +9,9 @@ Both resolve `1.2.0-SNAPSHOT` from EldoNexus; no custom parent, manifest wiring 
    The extension runs actual Maven packaging before starting Minecraft. Update the expected command result
    in the test when intentionally changing its behavior.
 
-The starter is a **test dependency** supplying the JUnit/framework API and engine. The Maven plugin binds
-`lock-build` before producer writes and `prepare-server` after packaging. A reactor inherits the lock goal
-from its parent; only the test module binds preparation and declares/selects its producer dependency.
+The starter is a **test dependency** supplying the JUnit/framework API and engine. Bind the Maven plugin's
+`prepare-server` goal in the module running the tests. In a reactor, declare a test dependency there on the
+module that packages your plugin and select it with `pluginUnderTest`.
 The examples deliberately use real resource filtering, Shade relocation and an Assembly replacement main JAR.
 `FreshSessionIT` demonstrates that a method-level `@FreshServer` restart preserves class-owned world data,
 `ReusableSessionFirstIT` and `ReusableSessionSecondIT` opt into sharing one launch-scoped server via `@ReusableServer`,
@@ -26,7 +26,7 @@ python3 .github/scripts/consumer_checks.py --output /tmp/lightkeeper-consumer-ch
 The runner copies these sources outside the checkout, performs initial Maven builds, edits saved production
 sources/POM/resources and launches JUnit without bootstrap VM options. Optional `expected.*` properties only
 change assertions in the test harness. It verifies Paper and Spigot, a stale installed reactor artifact,
-method/class selection, one build per launch, failed-build deduplication, concurrent launches, rebuilding while
+method/class selection, one build per launch, failed-build deduplication, two servers in one reactor, rebuilding while
 a prior session still runs, and intentional target-plugin load failures.
 It retains logs/reports in the output directory. Generated runtime metadata contains authentication material;
 do not publish `.lightkeeper` or runtime manifests.
