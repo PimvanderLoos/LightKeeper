@@ -3,6 +3,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
+import zipfile
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -99,7 +101,7 @@ class ConsumerChecks:
         before = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
         doctor = self.maven(root, platform + "-doctor", "lightkeeper:doctor")
         after = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
-        require(before == after and "[OK] Producer guards" in doctor and "[WARN] Packaged JAR" in doctor,
+        require(before == after and "[OK] Preparation" in doctor and "[WARN] Packaged JAR" in doctor,
                 "Setup doctor wrote project state or rejected a valid unbuilt consumer")
         # Ordinary unit tests must remain independent of any server provisioning.
         log = self.maven(root, platform + "-unit", "-Dtest=OrdinaryUnitTest", "test")
@@ -114,10 +116,9 @@ class ConsumerChecks:
         source.write_text(source.read_text().replace("code-v1:", "code-v2:"))
         pom = root / "pom.xml"
         pom.write_text(pom.read_text().replace("<consumer.revision>v1", "<consumer.revision>v2"))
-        (root / "src/main/resources/removed.txt").unlink()
         (root / "target/consumer-plugin-1.0.jar").unlink()
         shutil.rmtree(root / "target/lightkeeper-server")
-        expected = "code-v2:resource-v2:removed"
+        expected = "code-v2:resource-v2:present"
         log = self.native(root, cp, platform + "-native-method", expected, [METHOD], 1,
                           jvm=[f"-Dexpected.platform={platform.upper()}"])
         require(log.count("LK_BUILD:") == 1, "Native method did not build exactly once")
@@ -126,9 +127,28 @@ class ConsumerChecks:
                 "Native launch did not expose actual build/cache/startup progress")
         self.parallel_classes(root, cp, platform, expected)
         if platform == "paper":
-            self.single_launch_cases(root, cp, expected)
+            self.missing_preparation(root)
+            # Deleting a resource needs a clean Maven build to remove the old output.
+            (root / "src/main/resources/removed.txt").unlink()
+            expected = "code-v2:resource-v2:removed"
+            self.maven(root, "removed-resource", "-Dit.test=SourceFreshnessIT", f"-Dexpected.version={expected}",
+                       "clean", "verify")
+            with zipfile.ZipFile(root / "target/consumer-plugin-1.0.jar") as jar:
+                require("removed.txt" not in jar.namelist(), "Deleted resource survived clean packaging")
+            self.single_launch_cases(root, self.classpath(root), expected)
         self.completed.append(f"{platform}: ordinary unit, normal Failsafe, native source/POM/resource freshness")
         return root, cp
+
+    def missing_preparation(self, root):
+        """A previous successful runtime must not authorize a new Maven test launch."""
+        for name, args in (
+            ("early-surefire", ["-Dtest=SourceFreshnessIT", "test"]),
+            ("skipped-preparation", ["-Dlightkeeper.skip=true", "-Dit.test=SourceFreshnessIT", "verify"]),
+        ):
+            log = self.maven(root, name, *args, succeeds=False)
+            require("has not captured packaged runtime" in log and "LK_BUILD:" not in log,
+                    f"{name} must report the missing export without launching another Maven build")
+        self.completed.append("unprepared Surefire and Failsafe runs reject stale exports without nested Maven")
 
     def parallel_classes(self, root, cp, platform, expected):
         selectors = [
@@ -173,11 +193,6 @@ class ConsumerChecks:
         require("fresh-process-and-restart-retain-world=true" in log and
                 "reusable-classes-shared-server=true" in log and
                 "independent-class-clean-world=true" in log, "Session isolation/reuse/restart proof missing")
-        with ThreadPoolExecutor(max_workers=2) as workers:
-            results = list(workers.map(lambda index: self.native(
-                root, cp, f"native-concurrent-{index}", expected, [METHOD], 1), range(2)))
-        require(all(log.count("LK_BUILD:") == 1 for log in results),
-                "Concurrent launches did not build independently")
         source = root / "src/main/java/example/ConsumerPlugin.java"
         original = source.read_text()
         try:
@@ -195,9 +210,8 @@ class ConsumerChecks:
                     "Failed producer did not retain an actionable consolidated report")
         finally:
             source.write_text(original)
-        # Recovery must release build locks rather than leave the checkout unusable.
         self.native(root, cp, "native-after-failure", expected, [METHOD], 1)
-        self.completed.append("multiple classes, restart persistence, clean sessions, concurrent launches, failure recovery")
+        self.completed.append("multiple classes, restart persistence, clean sessions, failure recovery")
         self.active_artifact(root, cp, expected)
         self.intentional_failure(root, cp)
         self.selector_cases(root, cp, expected.replace("code-v2:", "code-v3:"))
@@ -284,6 +298,9 @@ class ConsumerChecks:
 
     def reactor(self, launcher_root):
         root = self.copy("reactor", "reactor")
+        doctor = self.maven(root, "reactor-doctor", "-pl", ":e2e", "-am",
+                            f"nl.pim16aap2.lightkeeper:lightkeeper-maven-plugin:{VERSION}:doctor")
+        require("[OK] Preparation" in doctor, "Doctor did not find the E2E module from the reactor root")
         source = root / "core/src/main/java/example/internal/Revision.java"
         original = source.read_text()
         source.write_text(original.replace('return "v1";', 'return "stale-installed";'))
@@ -297,11 +314,58 @@ class ConsumerChecks:
         source.write_text(original.replace('return "v1";', 'return "v2";'))
         log = self.native(root, cp, "reactor-native-v2", "v2", [METHOD], 1)
         require(log.count("LK_BUILD:") == 1, "Reactor source refresh did not build exactly once")
-        import zipfile
         with zipfile.ZipFile(root / "packager/target/Actual-Assembly-Plugin.jar") as jar:
             require("shaded/example/internal/Revision.class" in jar.namelist(),
                     "Final Assembly artifact lost Shade relocation")
         self.completed.append("reactor: stale installed artifact defeated, current Shade/Assembly replacement tested")
+        self.both_servers()
+
+    def both_servers(self):
+        """Exercise different plugin repositories in one reactor and two preparations in one test module."""
+        root = self.copy("reactor", "both-servers")
+        parent = ET.parse(root / "pom.xml")
+        module = ET.parse(root / "e2e/pom.xml")
+        ns = "{http://maven.apache.org/POM/4.0.0}"
+        ET.register_namespace("", ns[1:-1])
+        repositories = parent.find(ns + "pluginRepositories")
+        parent.getroot().remove(repositories)
+        module.getroot().append(repositories)
+        for plugin in module.findall(f"{ns}build/{ns}plugins/{ns}plugin"):
+            artifact = plugin.findtext(ns + "artifactId")
+            if artifact not in ("lightkeeper-maven-plugin", "maven-failsafe-plugin"):
+                continue
+            executions = plugin.find(ns + "executions")
+            template = executions.find(ns + "execution")
+            executions.remove(template)
+            for server in ("paper", "spigot"):
+                execution = deepcopy(template)
+                config = ET.SubElement(execution, ns + "configuration")
+                if artifact == "lightkeeper-maven-plugin":
+                    execution.find(ns + "id").text = server
+                    ET.SubElement(config, ns + "serverType").text = server
+                    ET.SubElement(config, ns + "serverWorkDirectoryRoot").text = f"${{project.build.directory}}/servers/{server}"
+                    ET.SubElement(config, ns + "runtimeManifestPath").text = f"${{project.build.directory}}/lightkeeper/{server}.json"
+                else:
+                    ET.SubElement(execution, ns + "id").text = f"test-{server}"
+                    properties = ET.SubElement(config, ns + "systemPropertyVariables")
+                    ET.SubElement(properties, ns + "lightkeeper.executionId").text = server
+                    ET.SubElement(properties, ns + "expected.platform").text = server.upper()
+                    reports = f"${{project.build.directory}}/failsafe-reports/{server}"
+                    ET.SubElement(config, ns + "reportsDirectory").text = reports
+                    ET.SubElement(config, ns + "summaryFile").text = f"{reports}/failsafe-summary.xml"
+                executions.append(execution)
+        parent.write(root / "pom.xml")
+        module.write(root / "e2e/pom.xml")
+        log = self.maven(root, "both-servers", "verify")
+        require(log.count(":prepare-server (") == 2 and "LK_BUILD:" not in log,
+                "Expected exactly two preparations without nested Maven builds")
+        for server in ("paper", "spigot"):
+            summary = root / "e2e/target/failsafe-reports" / server / "failsafe-summary.xml"
+            require(ET.parse(summary).findtext("completed") == "1", f"Missing {server} test")
+        for path in root.rglob(".lightkeeper/build"):
+            require(not (path / "outputs.lock").exists() and not (path / "owner.json").exists(),
+                    "Preparing the reactor should not lock build outputs")
+        self.completed.append("Paper and Spigot verified in one reactor build with E2E-only plugin repository")
 
     def isolated_resolution(self):
         root = self.copy("single-module", "isolated-consumer")

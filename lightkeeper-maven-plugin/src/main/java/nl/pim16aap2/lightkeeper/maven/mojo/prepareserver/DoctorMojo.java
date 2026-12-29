@@ -1,6 +1,5 @@
 package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
-import nl.pim16aap2.lightkeeper.maven.mojo.lockbuild.BuildGuardCoverage;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecution;
@@ -21,8 +20,8 @@ import java.util.Objects;
 /**
  * Checks effective LightKeeper setup without running build phases, resolving server downloads or changing files.
  * Configured JDK versions are read from local release metadata; wrappers with unknown versions get a warning.
- * Run {@code mvn lightkeeper:doctor} after adding the plugin. In a reactor, select the E2E module and upstreams with
- * {@code -pl :my-e2e -am}; this aggregate goal reports the selected preparation modules once.
+ * Run {@code mvn lightkeeper:doctor} in the test module. From a reactor root without the plugin, use the full
+ * plugin coordinates with {@code -pl :my-e2e -am} to inspect the selected preparation modules once.
  */
 @Mojo(name = "doctor", aggregator = true, threadSafe = true)
 public final class DoctorMojo extends AbstractMojo
@@ -47,7 +46,7 @@ public final class DoctorMojo extends AbstractMojo
     {
         final MavenSession current = Objects.requireNonNull(session, "Maven did not inject the session.");
         final List<MavenProject> preparations = current.getProjects().stream()
-            .filter(candidate -> !BuildGuardCoverage.preparations(candidate).isEmpty())
+            .filter(candidate -> !ModuleTestPlanExporter.preparations(candidate).isEmpty())
             .toList();
         final List<MavenProject> targets = preparations.isEmpty()
             ? List.of(Objects.requireNonNull(project, "Maven did not inject the project.")) : preparations;
@@ -78,7 +77,7 @@ public final class DoctorMojo extends AbstractMojo
         if (errors > 0)
         {
             throw new MojoFailureException("LightKeeper setup has " + errors
-                + " error(s). Follow the actions above and rerun 'mvn lightkeeper:doctor'.");
+                + " error(s). Follow the actions above and rerun the doctor goal.");
         }
     }
 

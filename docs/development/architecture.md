@@ -38,7 +38,8 @@ The framework reaper protects the live test server.
 | --- | --- |
 | Select the plugin JAR | [PluginUnderTestResolver][] resolves the actual Maven artifact. Preserve attached artifacts and reactor ownership. Avoid inferring filenames or packaging IDE output. |
 | Diagnose an unexpected prepare or skip | [PrepareServerSkipPolicy][] evaluates skip settings. Use [DoctorInspection][] for read-only setup diagnosis. |
-| Protect producer output or a shared server cache | [BuildInvocationLeases][] covers the Maven build. [ServerCacheLease][] protects server cache work. Both coordinate across processes. |
+| Record the Maven module for JUnit | [ModuleTestPlanExporter][] selects active preparations, records the build context and associates the test output with the module. |
+| Protect shared server caches | [ServerCacheLease][] coordinates cache work across processes. Builds writing to the same module outputs must run separately. |
 | Build a deterministic cache identity | [CacheKeyUtil][] and [HashUtil][] live in provisioning. Distinguish shared prepared inputs from session-specific values. |
 | Capture, copy or dispose of a server | [ServerSnapshots][] captures and checks immutable input. [ServerSession][] owns the private copy, [ServerPortReservation][], socket and token. Preserve unrelated directories on cleanup. |
 | Cap parallel servers or serialize explicit manifests | [ServerConcurrencyLimiter][] enforces `lightkeeper.maxConcurrentServers`; [ServerDirectoryGuard][] serializes concurrent explicit-manifest classes sharing a directory. See [ServerConcurrencyLimiterTest][] and [consumer scenarios](../consumer-validation.md). |
@@ -96,7 +97,7 @@ observation already supplies the data.
 [PluginUnderTestResolver]: ../../lightkeeper-maven-plugin/src/main/java/nl/pim16aap2/lightkeeper/maven/mojo/prepareserver/PluginUnderTestResolver.java
 [PrepareServerSkipPolicy]: ../../lightkeeper-maven-plugin/src/main/java/nl/pim16aap2/lightkeeper/maven/mojo/prepareserver/PrepareServerSkipPolicy.java
 [DoctorInspection]: ../../lightkeeper-maven-plugin/src/main/java/nl/pim16aap2/lightkeeper/maven/mojo/prepareserver/DoctorInspection.java
-[BuildInvocationLeases]: ../../lightkeeper-maven-plugin/src/main/java/nl/pim16aap2/lightkeeper/maven/mojo/lockbuild/BuildInvocationLeases.java
+[ModuleTestPlanExporter]: ../../lightkeeper-maven-plugin/src/main/java/nl/pim16aap2/lightkeeper/maven/mojo/prepareserver/ModuleTestPlanExporter.java
 [ServerCacheLease]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerCacheLease.java
 [CacheKeyUtil]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/util/CacheKeyUtil.java
 [HashUtil]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/util/HashUtil.java

@@ -9,7 +9,7 @@ and contributor workflows after that first successful run.
 | Module | Purpose |
 | --- | --- |
 | `lightkeeper-junit-starter` | Test dependency supplying the framework, coherent JUnit stack, AssertJ and Bukkit test API. |
-| `lightkeeper-maven-plugin` | Build plugin protecting producer outputs and preparing real server inputs from Maven's packaged artifacts. |
+| `lightkeeper-maven-plugin` | Build plugin preparing real server inputs from Maven's packaged artifacts. |
 | `lightkeeper-framework-junit` | JUnit extension, automatic native preparation, server control, handles and assertions. |
 | `lightkeeper-provisioning` | Shared server downloads, caches, assets, immutable snapshots and private sessions, without Maven internals. |
 | `lightkeeper-agent-spigot` | In-server RPC agent, installed automatically. |
@@ -22,9 +22,8 @@ its test classpath; the build plugin binds preparation to Maven. Neither declara
 
 ## How It Works
 
-1. `lock-build` acquires the selected modules' output leases before compilation and packaging change outputs.
-2. Your ordinary Maven packaging runs, including filtering, generated inputs, Shade and Assembly. `prepare-server`
-   installs the actual selected artifact and captures an immutable server snapshot.
+1. Maven packages your plugin, including filtering, generated inputs, Shade and Assembly.
+2. `prepare-server` installs the selected artifact, records the test module and captures an immutable server snapshot.
 3. Failsafe consumes its live Maven invocation's snapshot. After one `mvn verify`, a direct JUnit class/method run
    automatically invokes Maven to package current saved production sources and resources before preparing its snapshot.
 4. Each test class receives a private server session. Methods share that session; process restarts retain its world.
@@ -350,9 +349,16 @@ See [validation and review](../CONTRIBUTING.md#validation-and-review) for when t
 
 ## Diagnose setup without running a server
 
-Run `mvn lightkeeper:doctor`, or `mvn -pl :your-e2e-module -am lightkeeper:doctor` from a reactor root.
-The aggregate goal inspects the selected preparation modules once: Maven/Java, transport, effective server settings,
-producer guards, target selection, Failsafe bindings/skips and direct-JUnit ownership metadata. Configured server
+Run `mvn lightkeeper:doctor` in the module declaring the plugin. From a reactor root, use the full plugin
+coordinates so Maven can resolve the goal without a parent plugin entry. Substitute your E2E module ID and
+LightKeeper version.
+
+```sh
+mvn -pl :your-e2e-module -am nl.pim16aap2.lightkeeper:lightkeeper-maven-plugin:1.2.0-SNAPSHOT:doctor
+```
+
+The aggregate goal inspects Maven/Java, transport, effective server settings, target selection,
+Failsafe bindings/skips and direct-JUnit ownership metadata in the selected test modules. Configured server
 JDK versions are read from local release metadata without executing them; unknown wrapper versions are warnings. It never executes build
 phases, resolves server downloads or writes project files; Maven may resolve the plugin itself. Errors include a fix
 and fail the command; warnings include artifacts unavailable to a doctor-only invocation and absent IDE metadata.
@@ -367,7 +373,7 @@ your compiler, API dependency and packaging configuration. No automatic POM rewr
 
 ## Preparation progress and failure reports
 
-Direct JUnit streams actual Maven resource/compile/package phases, producer-guard waits and LightKeeper server
+Direct JUnit streams actual Maven resource/compile/package phases and LightKeeper server
 preparation. A 15-second elapsed-time update shows that a long phase is still running. Normal Maven preparation
 reports whether the server JAR and base-server caches are reused or refreshed; first-run server bootstrap is explicit.
 The framework reports server startup, agent connection and readiness with measured elapsed time. There are no

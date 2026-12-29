@@ -6,6 +6,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -111,6 +113,7 @@ class RuntimePreparationTest
     }
 
     @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
     void await_shouldRunOneFailingProducerForConcurrentClasses(@TempDir Path root)
         throws Exception
     {
@@ -124,6 +127,7 @@ class RuntimePreparationTest
             new MavenBuildContext(executable.toString(), System.getProperty("java.home"), List.of(), List.of(),
                 Map.of(), null, null, null, null)
         );
+        final String classpath = System.clearProperty("surefire.test.class.path");
         try (var workers = Executors.newFixedThreadPool(2); var preparation = new RuntimePreparation(actualPlan))
         {
             // execute
@@ -136,6 +140,13 @@ class RuntimePreparationTest
             assertThat(firstFailure).hasMessageContaining("exit code 17");
             assertThat(secondFailure).isSameAs(firstFailure);
             assertThat(Files.readAllLines(root.resolve("attempts"))).containsExactly("attempt");
+        }
+        finally
+        {
+            if (classpath != null)
+            {
+                System.setProperty("surefire.test.class.path", classpath);
+            }
         }
     }
 }

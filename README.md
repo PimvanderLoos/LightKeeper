@@ -62,6 +62,9 @@ contents. The starter provides JUnit, the LightKeeper test API and assertions.
 
 ### 2. Add the LightKeeper Maven plugin
 
+**Upgrading?** Remove the retired `lock-build` goal from your POMs. Delete any execution or parent plugin
+entry that only ran that goal. Keep `prepare-server` in the test module and update the starter and plugin together.
+
 Add this plugin inside `<build><plugins>` in the same POM. It prepares a Paper server with your packaged plugin.
 
 ```xml
@@ -75,7 +78,6 @@ Add this plugin inside `<build><plugins>` in the same POM. It prepares a Paper s
     <executions>
         <execution>
             <goals>
-                <goal>lock-build</goal>
                 <goal>prepare-server</goal>
             </goals>
         </execution>
@@ -83,9 +85,9 @@ Add this plugin inside `<build><plugins>` in the same POM. It prepares a Paper s
 </plugin>
 ```
 
-**Tests in a separate module?** Inherit `lock-build` from the parent and run `prepare-server` and Failsafe
-in the test module. Add a test dependency on the module that packages your plugin and select that dependency
-with `<pluginUnderTest>`. See the [multi-module example](examples/reactor/README.md).
+**Tests in a separate module?** Run `prepare-server` and Failsafe in the test module. Add a test dependency
+on the module that packages your plugin and select that dependency with `<pluginUnderTest>`. See the
+[multi-module example](examples/reactor/README.md).
 
 ### 3. Configure LightKeeper (optional)
 
@@ -184,7 +186,7 @@ mvn verify
 
 Look for two passing tests in `GettingStartedIT` and `BUILD SUCCESS`. You can now save changes and
 [run a test directly from your IDE](docs/ide-testing.md). If setup fails, open the report linked in the build
-output or run `mvn lightkeeper:doctor` to check your configuration without starting Minecraft.
+output or run `mvn lightkeeper:doctor` in the test module to check your configuration without starting Minecraft.
 
 ## Guides and reference
 

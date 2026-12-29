@@ -10,9 +10,9 @@ Run from the LightKeeper checkout with Java 21 and Maven 3.9+:
 mvn -f examples/reactor/pom.xml -pl :e2e -am verify
 ```
 
-The parent inherits only the lightweight `lock-build` goal so upstream producer outputs are protected before
-compilation. Only `e2e` binds `prepare-server` and Failsafe. Its test-scoped dependency on `packager` gives Maven
-the required reactor order; `pluginUnderTest.artifactId` selects that dependency's real Assembly artifact.
+The parent shares the LightKeeper version and repositories. Only `e2e` binds `prepare-server` and Failsafe.
+Its test-scoped dependency on `packager` gives Maven the required reactor order.
+`pluginUnderTest.artifactId` selects that dependency's real Assembly artifact.
 
 Copy that shape into your reactor, retaining its production dependencies and packaging. Use your producer's
 artifact ID in both the dependency and selector. No prior `mvn install`, explicit JAR filename, manifest VM option

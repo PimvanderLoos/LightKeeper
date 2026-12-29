@@ -132,11 +132,6 @@ final class MavenBuildFeedback
             };
             progress(operation + " — " + goal.group(3));
         }
-        final int lease = line.indexOf("LK_BUILD_LOCK:");
-        if (lease >= 0)
-        {
-            progress(line.substring(lease + "LK_BUILD_LOCK:".length()).trim());
-        }
         final int marker = line.indexOf("LK_PHASE:");
         if (marker >= 0)
         {

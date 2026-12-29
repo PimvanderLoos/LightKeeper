@@ -20,8 +20,7 @@ import java.util.UUID;
 
 /**
  * Captures complete prepared server inputs and atomically publishes their metadata.
- * Callers hold the producer/build lease until capture returns; hashes reject unstable inputs rather than
- * treating an existing artifact as proof that its sources are current.
+ * Callers must keep inputs stable during capture. Hashes detect changes while copying.
  */
 public final class ServerSnapshots
 {

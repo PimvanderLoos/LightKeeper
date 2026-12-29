@@ -1,6 +1,5 @@
 package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
-import nl.pim16aap2.lightkeeper.maven.mojo.lockbuild.BuildGuardCoverage;
 import nl.pim16aap2.lightkeeper.nms.api.ServerCompatibility;
 import nl.pim16aap2.lightkeeper.provisioning.ProvisioningException;
 import nl.pim16aap2.lightkeeper.provisioning.ServerVersionSelector;
@@ -65,20 +64,14 @@ final class DoctorInspection
         add(windows ? WARN : OK, "Transport", "Unix-domain sockets; native Windows execution is not verified.",
             windows ? "Use a verified Linux environment or validate Windows transport before relying on it." : "");
 
-        final List<PluginExecution> preparations = BuildGuardCoverage.preparations(project);
+        final List<PluginExecution> preparations = ModuleTestPlanExporter.preparations(project);
         if (preparations.isEmpty())
         {
             add(ERROR, "Preparation", "No active prepare-server execution is bound in this module.",
-                "Bind lock-build and prepare-server, or select the E2E module with -pl :artifact-id -am.");
+                "Bind prepare-server, or select the E2E module with -pl :artifact-id -am.");
             return List.copyOf(findings);
         }
         add(OK, "Preparation", preparations.stream().map(PluginExecution::getId).toList().toString(), "");
-        final List<MavenProject> missing = BuildGuardCoverage.missing(project, session);
-        add(missing.isEmpty() ? OK : ERROR, "Producer guards",
-            missing.isEmpty() ? "Selected producers have early lock-build executions."
-                : "Missing early guard: " + missing.stream().map(MavenProject::getId).toList(),
-            missing.isEmpty() ? "" : "Inherit <goals><goal>lock-build</goal></goals> in the reactor parent's "
-                + "LightKeeper plugin execution, before compilation or packaging.");
         inspectFailsafe();
         for (final PluginExecution preparation : preparations)
         {
@@ -122,7 +115,7 @@ final class DoctorInspection
 
     private void inspectVariant(PluginExecution execution)
     {
-        final Plugin plugin = Objects.requireNonNull(project.getPlugin(BuildGuardCoverage.PLUGIN_KEY));
+        final Plugin plugin = Objects.requireNonNull(project.getPlugin(ModuleTestPlanExporter.PLUGIN_KEY));
         final Xpp3Dom configuration = Xpp3Dom.mergeXpp3Dom(
             copy(execution.getConfiguration()),
             copy(plugin.getConfiguration())

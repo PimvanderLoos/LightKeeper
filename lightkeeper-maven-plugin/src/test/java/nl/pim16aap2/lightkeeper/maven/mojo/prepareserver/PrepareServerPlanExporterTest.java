@@ -1,6 +1,5 @@
 package nl.pim16aap2.lightkeeper.maven.mojo.prepareserver;
 
-import nl.pim16aap2.lightkeeper.maven.mojo.lockbuild.BuildInvocationLeases;
 import nl.pim16aap2.lightkeeper.provisioning.assets.ResolvedPluginArtifact;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSnapshots;
 import nl.pim16aap2.lightkeeper.runtime.EffectiveTestPlan.TargetKind;
@@ -9,8 +8,6 @@ import nl.pim16aap2.lightkeeper.runtime.MavenRuntimeContext;
 import nl.pim16aap2.lightkeeper.runtime.ModulePlanPaths;
 import nl.pim16aap2.lightkeeper.runtime.RuntimeManifest;
 import nl.pim16aap2.lightkeeper.runtime.RuntimeProtocol;
-import org.apache.maven.execution.MavenSession;
-import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,11 +16,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PrepareServerPlanExporterTest
@@ -113,9 +108,6 @@ class PrepareServerPlanExporterTest
     {
         // setup
         final MavenProject project = project();
-        final MavenSession session = mock();
-        when(session.getProjects()).thenReturn(List.of(project));
-        BuildInvocationLeases.acquire(session, Duration.ofSeconds(1), mock(Log.class));
         final Path server = Files.createDirectories(root.resolve("prepared"));
         final Path jar = Files.writeString(server.resolve("server.jar"), "server");
         final Path plugin = Files.writeString(server.resolve("plugin.jar"), "current-assembly-bytes");
@@ -130,17 +122,10 @@ class PrepareServerPlanExporterTest
         );
 
         // execute
-        try
-        {
-            PrepareServerPlanExporter.write(
-                project, session, "paper", PrepareServerPlanExporter.target(project, null, false), inputs,
-                List.of(new ResolvedPluginArtifact(plugin, "plugin.jar", "fixture")), null, manifest
-            );
-        }
-        finally
-        {
-            BuildInvocationLeases.release(session);
-        }
+        PrepareServerPlanExporter.write(
+            project, "paper", PrepareServerPlanExporter.target(project, null, false), inputs,
+            List.of(new ResolvedPluginArtifact(plugin, "plugin.jar", "fixture")), null, manifest
+        );
         Files.writeString(plugin, "later-build");
 
         // verify
@@ -152,7 +137,6 @@ class PrepareServerPlanExporterTest
         final var snapshot = ServerSnapshots.read(Path.of(context.snapshotMetadataPath()));
         assertThat(Path.of(snapshot.manifest().serverDirectory()).resolve("plugin.jar"))
             .hasContent("current-assembly-bytes");
-        assertThat(BuildInvocationLeases.isHeld(session)).isFalse();
     }
 
     private MavenProject project()
