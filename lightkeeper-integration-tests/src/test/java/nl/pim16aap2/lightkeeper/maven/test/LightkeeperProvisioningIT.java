@@ -26,7 +26,8 @@ class LightkeeperProvisioningIT
                 .isRegularFile()
                 .hasContent("fixture-marker\n");
             assertThat(serverDirectory.resolve("plugins/lightkeeper-agent-spigot.jar")).isRegularFile();
-            assertThat(serverDirectory.resolve("plugins/lightkeeper-spigot-test-plugin.jar")).isRegularFile();
+            assertThat(framework).server().plugin("LightkeeperSpigotTestPlugin").isEnabled();
+            assertThat(framework).server().plugin("LuckPerms").isEnabled();
             assertThat(serverDirectory.resolve("plugins/lightkeeper-spigot-test-plugin/test-overlay.yml"))
                 .isRegularFile()
                 .hasContent("overlay: true\n");

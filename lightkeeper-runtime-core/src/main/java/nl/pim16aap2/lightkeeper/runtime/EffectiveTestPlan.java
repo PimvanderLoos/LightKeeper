@@ -59,9 +59,7 @@ public record EffectiveTestPlan(
         /** Authoritative explicitly configured local artifact path. */
         PATH,
         /** Deliberate server-only test without a target plugin. */
-        SERVER_ONLY,
-        /** Existing explicit asset-only fixture without automatic plugin-under-test selection. */
-        LEGACY_ASSETS
+        SERVER_ONLY
     }
 
     /**

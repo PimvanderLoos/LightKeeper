@@ -107,14 +107,10 @@
                     <userAgent>LightKeeper/1.2.0 ([email protected])</userAgent>
                     <extraJvmArgs>${lightkeeper.server.jacocoArgLine}</extraJvmArgs>
                     <configOverlayPath>${project.basedir}/src/test/resources/provisioning/overlay</configOverlayPath>
+                    <pluginUnderTest>
+                        <artifactId>lightkeeper-spigot-test-plugin</artifactId>
+                    </pluginUnderTest>
                     <plugins>
-                        <plugin>
-                            <sourceType>maven</sourceType>
-                            <groupId>nl.pim16aap2.lightkeeper</groupId>
-                            <artifactId>lightkeeper-spigot-test-plugin</artifactId>
-                            <version>${project.version}</version>
-                            <renameTo>lightkeeper-spigot-test-plugin.jar</renameTo>
-                        </plugin>
                         <!-- LuckPerms provisions the Permissible-injection survival check for FULL_LOGIN bots
                              (LightkeeperFullLoginSessionIT). Version pinned for deterministic provisioning. -->
                         <plugin>

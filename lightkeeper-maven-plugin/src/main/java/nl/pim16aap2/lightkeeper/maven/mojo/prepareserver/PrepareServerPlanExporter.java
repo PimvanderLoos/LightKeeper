@@ -163,17 +163,12 @@ final class PrepareServerPlanExporter
     static EffectiveTestPlan.Target target(
         @Nullable MavenProject project,
         @Nullable PluginUnderTestConfig selection,
-        boolean serverOnly,
-        boolean legacyAssets
+        boolean serverOnly
     )
     {
         if (serverOnly)
         {
             return new EffectiveTestPlan.Target(EffectiveTestPlan.TargetKind.SERVER_ONLY, null, null, null, null);
-        }
-        if (legacyAssets)
-        {
-            return new EffectiveTestPlan.Target(EffectiveTestPlan.TargetKind.LEGACY_ASSETS, null, null, null, null);
         }
         final MavenProject current = Objects.requireNonNull(project, "Plugin selection requires its Maven project.");
         if (selection != null && selection.path() != null)

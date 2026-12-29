@@ -38,7 +38,7 @@ class PrepareServerPlanExporterTest
         final var selection = new PluginUnderTestConfig(null, null, "all", null);
 
         // execute
-        final var target = PrepareServerPlanExporter.target(project(), selection, false, false);
+        final var target = PrepareServerPlanExporter.target(project(), selection, false);
 
         // verify
         assertThat(target.kind()).isEqualTo(TargetKind.CURRENT_MODULE);
@@ -54,7 +54,7 @@ class PrepareServerPlanExporterTest
         final var selection = new PluginUnderTestConfig("example", "packager", null, null);
 
         // execute
-        final var target = PrepareServerPlanExporter.target(project(), selection, false, false);
+        final var target = PrepareServerPlanExporter.target(project(), selection, false);
 
         // verify
         assertThat(target.kind()).isEqualTo(TargetKind.DEPENDENCY);
@@ -71,7 +71,7 @@ class PrepareServerPlanExporterTest
         final var selection = new PluginUnderTestConfig(null, null, null, jar);
 
         // execute
-        final var target = PrepareServerPlanExporter.target(project(), selection, false, false);
+        final var target = PrepareServerPlanExporter.target(project(), selection, false);
 
         // verify
         assertThat(target.kind()).isEqualTo(TargetKind.PATH);
@@ -85,7 +85,7 @@ class PrepareServerPlanExporterTest
         final MavenProject project = project();
 
         // execute
-        final var target = PrepareServerPlanExporter.target(project, null, true, false);
+        final var target = PrepareServerPlanExporter.target(project, null, true);
 
         // verify
         assertThat(target.kind()).isEqualTo(TargetKind.SERVER_ONLY);
@@ -93,17 +93,17 @@ class PrepareServerPlanExporterTest
     }
 
     @Test
-    void target_shouldDescribeLegacyAssetsWithoutInventingATargetProducer()
+    void target_shouldSelectTheCurrentModuleByDefault()
     {
         // setup
-        final boolean legacyAssets = true;
+        final MavenProject project = project();
 
         // execute
-        final var target = PrepareServerPlanExporter.target(null, null, false, legacyAssets);
+        final var target = PrepareServerPlanExporter.target(project, null, false);
 
         // verify
-        assertThat(target.kind()).isEqualTo(TargetKind.LEGACY_ASSETS);
-        assertThat(target.artifactId()).isNull();
+        assertThat(target.kind()).isEqualTo(TargetKind.CURRENT_MODULE);
+        assertThat(target.artifactId()).isEqualTo("plugin");
         assertThat(target.path()).isNull();
     }
 
@@ -133,7 +133,7 @@ class PrepareServerPlanExporterTest
         try
         {
             PrepareServerPlanExporter.write(
-                project, session, "paper", PrepareServerPlanExporter.target(project, null, false, false), inputs,
+                project, session, "paper", PrepareServerPlanExporter.target(project, null, false), inputs,
                 List.of(new ResolvedPluginArtifact(plugin, "plugin.jar", "fixture")), null, manifest
             );
         }

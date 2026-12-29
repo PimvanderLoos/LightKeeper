@@ -26,6 +26,8 @@ import org.eclipse.aether.resolution.DependencyResult;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -35,6 +37,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -681,6 +685,67 @@ class PrepareServerMojoInternalTest
         assertThatThrownBy(mojo::execute)
             .isInstanceOf(MojoExecutionException.class)
             .hasMessageContaining("Unsupported server type");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void resolvePreparedPlugins_shouldIncludeTheCurrentJarWithExtrasUnlessServerOnly(
+        boolean serverOnly,
+        @TempDir Path directory
+    )
+        throws Exception
+    {
+        // setup
+        final Path jar = directory.resolve("current.jar");
+        try (var output = new JarOutputStream(Files.newOutputStream(jar)))
+        {
+            output.putNextEntry(new JarEntry("plugin.yml"));
+            output.write("name: Current\nversion: 1\nmain: example.Current\n".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+        final MavenProject project = new MavenProject();
+        project.setFile(directory.resolve("pom.xml").toFile());
+        final org.apache.maven.artifact.Artifact artifact = mock();
+        when(artifact.getFile()).thenReturn(jar.toFile());
+        project.setArtifact(artifact);
+        final Path extra = Files.writeString(directory.resolve("extra.jar"), "extra");
+        final var config = new PrepareServerPluginArtifactConfig();
+        setField(config, "sourceType", "path");
+        setField(config, "path", extra);
+        final var mojo = new PrepareServerMojo();
+        configureRequiredFields(mojo, directory, "paper");
+        setField(mojo, "serverOnly", serverOnly);
+        setField(mojo, "project", project);
+        setField(mojo, "plugins", List.of(config));
+        setField(mojo, "repositorySystem", mock(RepositorySystem.class));
+        setField(mojo, "repositorySystemSession", mock(RepositorySystemSession.class));
+        final PrepareServerExecutionContext context = mojo.buildExecutionContext();
+
+        // execute
+        final List<ResolvedPluginArtifact> plugins = invokePrivate(
+            mojo, "resolvePreparedPlugins", new Class<?>[]{PrepareServerExecutionContext.class}, context
+        );
+
+        // verify
+        assertThat(plugins).extracting(ResolvedPluginArtifact::sourceJar)
+            .containsExactlyElementsOf(serverOnly ? List.of(extra) : List.of(jar, extra));
+    }
+
+    @Test
+    void execute_shouldRejectTargetInServerOnlyMode(@TempDir Path directory)
+        throws Exception
+    {
+        // setup
+        final var mojo = new PrepareServerMojo();
+        configureRequiredFields(mojo, directory, "paper");
+        setField(mojo, "pluginUnderTest", new PluginUnderTestConfig());
+
+        // execute
+        final var result = assertThatThrownBy(mojo::execute);
+
+        // verify
+        result.isInstanceOf(MojoExecutionException.class).hasMessageContaining("serverOnly=true")
+            .hasMessageContaining("pluginUnderTest");
     }
 
     @Test
