@@ -365,19 +365,28 @@ jobs:
           mkdir -p "$HOME/.m2/repository"
           tar -xf "$RUNNER_TEMP/lightkeeper-m2-repo.tar" -C "$HOME/.m2/repository"
 
+      # actions/cache includes `path` in its cache version hash, so restores must match
+      # the `${{ runner.temp }}/lightkeeper-cache` path saved by integration-tests.
       - name: Restore Paper 1.21.11 server cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lk-paper-cache
+          path: ${{ runner.temp }}/lightkeeper-cache
           key: lk-paper-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-latest
           restore-keys: |
             lk-paper-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Stage restored Paper server cache
+        if: ${{ matrix.restore_spigot }}
+        run: |
+          if [ -d "$RUNNER_TEMP/lightkeeper-cache" ]; then
+            mv "$RUNNER_TEMP/lightkeeper-cache" "$RUNNER_TEMP/lk-paper-cache"
+          fi
 
       - name: Restore Spigot 1.21.11 server cache
         if: ${{ matrix.restore_spigot }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/lk-spigot-cache
+          path: ${{ runner.temp }}/lightkeeper-cache
           key: lk-spigot-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-latest
           restore-keys: |
             lk-spigot-1.21.11-jdk21-${{ runner.os }}-${{ runner.arch }}-
@@ -387,14 +396,14 @@ jobs:
           LK_CACHE: ${{ runner.temp }}/lightkeeper-cache
         run: |
           mkdir -p "$LK_CACHE/jars" "$LK_CACHE/server" "$LK_CACHE/plugins"
-          for src in "$RUNNER_TEMP/lk-paper-cache" "$RUNNER_TEMP/lk-spigot-cache"; do
+          if [ -d "$RUNNER_TEMP/lk-paper-cache" ]; then
             for sub in jars server plugins; do
-              if [ -d "$src/$sub" ]; then
-                cp -a "$src/$sub/." "$LK_CACHE/$sub/"
+              if [ -d "$RUNNER_TEMP/lk-paper-cache/$sub" ]; then
+                cp -a "$RUNNER_TEMP/lk-paper-cache/$sub/." "$LK_CACHE/$sub/"
               fi
             done
-          done
-          rm -rf "$RUNNER_TEMP/lk-paper-cache" "$RUNNER_TEMP/lk-spigot-cache"
+            rm -rf "$RUNNER_TEMP/lk-paper-cache"
+          fi
 
       - name: Test independent Maven and native JUnit consumers (${{ matrix.suite }})
         env:

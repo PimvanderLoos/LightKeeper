@@ -5,9 +5,21 @@ import nl.pim16aap2.lightkeeper.runtime.RuntimeManifestReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -44,8 +56,63 @@ class ServerSessionTest
             assertThat(firstManifest.udsSocketPath()).isNotEqualTo(secondManifest.udsSocketPath());
             assertThat(firstManifest.extraJvmArgs()).isEqualTo("-Dfixture=true");
             assertThat(firstManifest.javaExecutablePath()).isEqualTo(PreparedServerFixture.javaExecutable());
-            assertThat(Path.of(firstManifest.serverDirectory()).resolve("server.properties"))
-                .content().doesNotContain("port=4242");
+            final String firstPort = readServerPort(Path.of(firstManifest.serverDirectory()));
+            final String secondPort = readServerPort(Path.of(secondManifest.serverDirectory()));
+            assertThat(firstPort).isNotEqualTo("4242").isNotEqualTo(secondPort);
+            assertThat(secondPort).isNotEqualTo("4242");
+        }
+    }
+
+    @Test
+    void create_shouldAssignDistinctPortsAcrossConcurrentSessions(@TempDir Path root)
+        throws Exception
+    {
+        // setup
+        final PreparedServerSnapshot snapshot = PreparedServerFixture.snapshot(root);
+        final Path sessionsRoot = root.resolve("sessions");
+        final int sessionCount = 8;
+        final CyclicBarrier barrier = new CyclicBarrier(sessionCount);
+        final List<ServerSession> createdSessions = new ArrayList<>(sessionCount);
+
+        // execute
+        try (var executor = Executors.newFixedThreadPool(sessionCount))
+        {
+            final List<Future<ServerSession>> futures = new ArrayList<>(sessionCount);
+            for (int index = 0; index < sessionCount; index++)
+            {
+                futures.add(executor.submit(() ->
+                {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    return ServerSession.create(snapshot, sessionsRoot);
+                }));
+            }
+            for (final Future<ServerSession> future : futures)
+            {
+                createdSessions.add(future.get(10, TimeUnit.SECONDS));
+            }
+
+            // verify
+            final Set<String> ports = new HashSet<>();
+            final Set<String> sockets = new HashSet<>();
+            final Set<String> tokens = new HashSet<>();
+            final RuntimeManifestReader reader = new RuntimeManifestReader();
+            for (final ServerSession session : createdSessions)
+            {
+                final var manifest = reader.read(session.manifestPath());
+                ports.add(readServerPort(Path.of(manifest.serverDirectory())));
+                sockets.add(manifest.udsSocketPath());
+                tokens.add(manifest.agentAuthToken());
+            }
+            assertThat(ports).hasSize(sessionCount);
+            assertThat(sockets).hasSize(sessionCount);
+            assertThat(tokens).hasSize(sessionCount);
+        }
+        finally
+        {
+            for (final ServerSession session : createdSessions)
+            {
+                session.close();
+            }
         }
     }
 
@@ -125,14 +192,17 @@ class ServerSessionTest
     }
 
     @Test
-    void preserve_shouldRetainFailureDiagnosticsAfterClose(@TempDir Path root)
+    void preserve_shouldRetainFailureDiagnosticsAndReleasePortAfterClose(@TempDir Path root)
         throws Exception
     {
         // setup
+        final Path sessions = root.resolve("sessions");
         final ServerSession session = ServerSession.create(
             PreparedServerFixture.snapshot(root),
-            root.resolve("sessions")
+            sessions
         );
+        final var manifest = new RuntimeManifestReader().read(session.manifestPath());
+        final int reservedPort = Integer.parseInt(readServerPort(Path.of(manifest.serverDirectory())));
         final Path diagnostic = Files.writeString(session.directory().resolve("failure.log"), "startup failed");
 
         // execute
@@ -141,5 +211,21 @@ class ServerSessionTest
 
         // verify
         assertThat(diagnostic).hasContent("startup failed");
+        try (FileChannel channel = FileChannel.open(sessions.resolve(".ports.lock"), StandardOpenOption.WRITE);
+             FileLock lock = channel.tryLock(reservedPort, 1L, false))
+        {
+            assertThat(lock).isNotNull();
+        }
+    }
+
+    private static String readServerPort(Path serverDirectory)
+        throws IOException
+    {
+        final var settings = new Properties();
+        try (var reader = Files.newBufferedReader(serverDirectory.resolve("server.properties")))
+        {
+            settings.load(reader);
+        }
+        return settings.getProperty("server-port");
     }
 }
