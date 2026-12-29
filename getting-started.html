@@ -112,6 +112,12 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
         &lt;/execution&gt;
     &lt;/executions&gt;
 &lt;/plugin&gt;</code></pre>
+        <p id="multi-module"><strong>Tests in a separate Maven module?</strong> Inherit <code>lock-build</code>
+            from the parent. Run <code>prepare-server</code> and Failsafe in the test module.
+            Add a test dependency there on the module that builds your plugin JAR.
+            Use <code>&lt;pluginUnderTest&gt;</code> to tell LightKeeper which dependency to install.
+            See the <a href="configuration.html#target">selection example</a> or
+            <a href="setup.html">generate both POM snippets</a>.</p>
     </section>
 
     <section class="panel" id="configure">
@@ -135,15 +141,25 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
             <pre aria-label="Spigot setting"><code>&lt;serverType&gt;spigot&lt;/serverType&gt;</code></pre>
         </details>
         <details>
+            <summary>Testing on multiple server types</summary>
+            <p id="multiple-server-types"><strong>From the command line.</strong> To run the same tests on Paper
+                and Spigot, leave <code>serverType</code> out of the configuration in step 2.
+                After completing step 5, run these commands from your plugin module.</p>
+            <pre aria-label="Run tests on Paper and Spigot"><code>mvn verify -Dlightkeeper.serverType=paper
+mvn verify -Dlightkeeper.serverType=spigot</code></pre>
+            <p><strong>In your POM.</strong> Use <a href="configuration.html#server-profiles">Maven profiles</a>
+                to choose a server with <code>-Ppaper</code> or <code>-Pspigot</code>.
+                To run both with one <code>mvn verify</code> and keep separate reports,
+                <a href="configuration.html#both-servers">configure two executions</a>.</p>
+        </details>
+        <details>
             <summary>Install additional plugins</summary>
             <p id="extra-plugins">LightKeeper does not download dependencies listed in <code>plugin.yml</code>.
-                Supply any plugins your tests need using one of these methods.</p>
+                Both options below install extra plugins alongside your own.</p>
             <p><strong>Use local JARs.</strong> Place files such as <code>Vault.jar</code> in
                 <code>src/test/lightkeeper/plugins/</code>. LightKeeper installs them automatically.</p>
-            <p><strong>Download a JAR.</strong> This example downloads Vault 1.7.3 and verifies its SHA-256 checksum.
-                Keep <code>&lt;pluginUnderTest/&gt;</code> alongside this list so your own plugin is installed too.</p>
-            <pre aria-label="Vault download and checksum"><code>&lt;pluginUnderTest/&gt;
-&lt;plugins&gt;
+            <p><strong>Download a JAR.</strong> This example downloads Vault 1.7.3 and verifies its SHA-256 checksum.</p>
+            <pre aria-label="Vault download and checksum"><code>&lt;plugins&gt;
     &lt;plugin&gt;
         &lt;sourceType&gt;url&lt;/sourceType&gt;
         &lt;url&gt;https://github.com/MilkBowl/Vault/releases/download/1.7.3/Vault.jar&lt;/url&gt;
@@ -151,8 +167,7 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
         &lt;renameTo&gt;Vault.jar&lt;/renameTo&gt;
     &lt;/plugin&gt;
 &lt;/plugins&gt;</code></pre>
-            <p>For a separate test module, keep your existing <code>&lt;pluginUnderTest&gt;</code> selection.
-                See <a href="configuration.html#plugins">Maven, Modrinth and local file options</a>.</p>
+            <p>See <a href="configuration.html#plugins">Maven, Modrinth and local file options</a>.</p>
         </details>
         <details>
             <summary>Supply configuration files</summary>

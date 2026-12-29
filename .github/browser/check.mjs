@@ -38,10 +38,16 @@ try {
     await page.getByRole('link', {name: 'Add LightKeeper to your plugin'}).click();
     assert.equal(new URL(page.url()).hash, '#add-to-your-plugin');
     assert.equal(await page.locator('#configure details[open]').count(), 0);
+    assert.ok(await page.locator('#maven-plugin #multi-module').isVisible());
+    await page.getByText('Testing on multiple server types', {exact: true}).click();
+    await page.getByRole('button', {name: 'Copy Run tests on Paper and Spigot'}).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+        'mvn verify -Dlightkeeper.serverType=paper\nmvn verify -Dlightkeeper.serverType=spigot');
     await page.getByText('Install additional plugins', {exact: true}).click();
     await page.getByRole('button', {name: 'Copy Vault download and checksum'}).click();
     const vault = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(vault, /<pluginUnderTest\/>\s*<plugins>/);
+    assert.match(vault, /^<plugins>\s*<plugin>/);
+    assert.doesNotMatch(vault, /pluginUnderTest/);
     assert.match(vault, /<sha256>[a-f0-9]{64}<\/sha256>/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Getting Started overflow');
 

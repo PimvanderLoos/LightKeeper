@@ -32,10 +32,11 @@
     <section class="guide-hero">
         <p class="eyebrow">Configuration</p>
         <h1>Configure your test server.</h1>
-        <p class="lead">Add settings inside the <code>&lt;configuration&gt;</code> of
+        <p class="lead">Unless a section specifies another location, add settings inside the <code>&lt;configuration&gt;</code> of
             <code>lightkeeper-maven-plugin</code> in your test module's <code>pom.xml</code>.
             <a href="getting-started.html#maven-plugin">See the complete plugin declaration</a>.</p>
-        <p><a href="#server">Server and Java</a> · <a href="#target">Your plugin</a> ·
+        <p><a href="#server">Server and Java</a> · <a href="#multiple-server-types">Multiple server types</a> ·
+            <a href="#target">Your plugin</a> ·
             <a href="#plugins">Other plugins</a> · <a href="#files">Files and worlds</a> ·
             <a href="#downloads">Downloads and caches</a> · <a href="#parallel">Parallel execution</a></p>
     </section>
@@ -54,35 +55,164 @@
             <code>memoryMb</code> sets the server heap size in megabytes (default 2048).</p>
     </section>
 
+    <section class="panel" id="multiple-server-types">
+        <h2>Testing on multiple server types</h2>
+        <p>Run the same tests on Paper and Spigot. For occasional runs, use the
+            <a href="getting-started.html#multiple-server-types">command line</a>. For a repeatable Maven setup,
+            choose one of the two options below. Use a Minecraft version supported by both servers and omit
+            any Paper build suffix.</p>
+        <details>
+            <summary>Choose one server per build with Maven profiles</summary>
+            <p id="server-profiles">Keep the plugins from Getting Started and leave <code>serverType</code> out of their configuration.
+                Add these profiles directly under <code>&lt;project&gt;</code> in your POM. If you already have
+                <code>&lt;profiles&gt;</code>, add just the two profile entries.</p>
+            <pre aria-label="Paper and Spigot Maven profiles"><code>&lt;profiles&gt;
+    &lt;profile&gt;
+        &lt;id&gt;paper&lt;/id&gt;
+        &lt;properties&gt;
+            &lt;lightkeeper.serverType&gt;paper&lt;/lightkeeper.serverType&gt;
+        &lt;/properties&gt;
+    &lt;/profile&gt;
+    &lt;profile&gt;
+        &lt;id&gt;spigot&lt;/id&gt;
+        &lt;properties&gt;
+            &lt;lightkeeper.serverType&gt;spigot&lt;/lightkeeper.serverType&gt;
+        &lt;/properties&gt;
+    &lt;/profile&gt;
+&lt;/profiles&gt;</code></pre>
+            <p>Activate one profile at a time. With neither profile active, LightKeeper defaults to Paper.</p>
+            <pre aria-label="Run each server profile"><code>mvn verify -Ppaper
+mvn verify -Pspigot</code></pre>
+            <p>Direct JUnit launches reuse the profile from your last Maven setup. Run <code>mvn verify</code>
+                with the other profile to switch.</p>
+        </details>
+        <details>
+            <summary>Run both servers in one build</summary>
+            <p id="both-servers">For the single-module setup, replace the LightKeeper and Failsafe entries from
+                <a href="getting-started.html#maven-plugin">step 2</a> and <a href="getting-started.html#failsafe">step 4</a> under
+                <code>&lt;build&gt;&lt;plugins&gt;</code>. Keep shared settings such as extra plugins in
+                LightKeeper's top-level <code>&lt;configuration&gt;</code>.</p>
+            <p>Lock the build once. Give each <code>prepare-server</code> execution its own ID,
+                working directory and manifest path.</p>
+            <pre aria-label="Prepare Paper and Spigot"><code data-maven-plugin="lightkeeper">&lt;plugin&gt;
+    &lt;groupId&gt;nl.pim16aap2.lightkeeper&lt;/groupId&gt;
+    &lt;artifactId&gt;lightkeeper-maven-plugin&lt;/artifactId&gt;
+    &lt;version&gt;${lightkeeper.version}&lt;/version&gt;
+    &lt;executions&gt;
+        &lt;execution&gt;
+            &lt;id&gt;protect-build&lt;/id&gt;
+            &lt;goals&gt;&lt;goal&gt;lock-build&lt;/goal&gt;&lt;/goals&gt;
+        &lt;/execution&gt;
+        &lt;execution&gt;
+            &lt;id&gt;paper&lt;/id&gt;
+            &lt;goals&gt;&lt;goal&gt;prepare-server&lt;/goal&gt;&lt;/goals&gt;
+            &lt;configuration&gt;
+                &lt;serverType&gt;paper&lt;/serverType&gt;
+                &lt;serverWorkDirectoryRoot&gt;${project.build.directory}/servers/paper&lt;/serverWorkDirectoryRoot&gt;
+                &lt;runtimeManifestPath&gt;${project.build.directory}/lightkeeper/paper.json&lt;/runtimeManifestPath&gt;
+            &lt;/configuration&gt;
+        &lt;/execution&gt;
+        &lt;execution&gt;
+            &lt;id&gt;spigot&lt;/id&gt;
+            &lt;goals&gt;&lt;goal&gt;prepare-server&lt;/goal&gt;&lt;/goals&gt;
+            &lt;configuration&gt;
+                &lt;serverType&gt;spigot&lt;/serverType&gt;
+                &lt;serverWorkDirectoryRoot&gt;${project.build.directory}/servers/spigot&lt;/serverWorkDirectoryRoot&gt;
+                &lt;runtimeManifestPath&gt;${project.build.directory}/lightkeeper/spigot.json&lt;/runtimeManifestPath&gt;
+            &lt;/configuration&gt;
+        &lt;/execution&gt;
+    &lt;/executions&gt;
+&lt;/plugin&gt;</code></pre>
+            <p>Run Failsafe once per server. Each <code>lightkeeper.executionId</code> selects the matching
+                preparation above. Separate report directories and summary files keep both results available.</p>
+            <pre aria-label="Run Failsafe on both servers"><code>&lt;plugin&gt;
+    &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+    &lt;artifactId&gt;maven-failsafe-plugin&lt;/artifactId&gt;
+    &lt;version&gt;3.6.1&lt;/version&gt;
+    &lt;configuration&gt;
+        &lt;failIfNoTests&gt;true&lt;/failIfNoTests&gt;
+    &lt;/configuration&gt;
+    &lt;executions&gt;
+        &lt;execution&gt;
+            &lt;id&gt;test-paper&lt;/id&gt;
+            &lt;goals&gt;
+                &lt;goal&gt;integration-test&lt;/goal&gt;
+                &lt;goal&gt;verify&lt;/goal&gt;
+            &lt;/goals&gt;
+            &lt;configuration&gt;
+                &lt;systemPropertyVariables&gt;
+                    &lt;lightkeeper.executionId&gt;paper&lt;/lightkeeper.executionId&gt;
+                &lt;/systemPropertyVariables&gt;
+                &lt;reportsDirectory&gt;${project.build.directory}/failsafe-reports/paper&lt;/reportsDirectory&gt;
+                &lt;summaryFile&gt;${project.build.directory}/failsafe-reports/paper/failsafe-summary.xml&lt;/summaryFile&gt;
+            &lt;/configuration&gt;
+        &lt;/execution&gt;
+        &lt;execution&gt;
+            &lt;id&gt;test-spigot&lt;/id&gt;
+            &lt;goals&gt;
+                &lt;goal&gt;integration-test&lt;/goal&gt;
+                &lt;goal&gt;verify&lt;/goal&gt;
+            &lt;/goals&gt;
+            &lt;configuration&gt;
+                &lt;systemPropertyVariables&gt;
+                    &lt;lightkeeper.executionId&gt;spigot&lt;/lightkeeper.executionId&gt;
+                &lt;/systemPropertyVariables&gt;
+                &lt;reportsDirectory&gt;${project.build.directory}/failsafe-reports/spigot&lt;/reportsDirectory&gt;
+                &lt;summaryFile&gt;${project.build.directory}/failsafe-reports/spigot/failsafe-summary.xml&lt;/summaryFile&gt;
+            &lt;/configuration&gt;
+        &lt;/execution&gt;
+    &lt;/executions&gt;
+&lt;/plugin&gt;</code></pre>
+            <p>Run <code>mvn verify</code> once. Check <code>target/failsafe-reports/paper/</code> and
+                <code>target/failsafe-reports/spigot/</code> for the same test classes.</p>
+            <p>For a direct <a href="ide-testing.html">JUnit run in your IDE</a>, choose one preparation
+                with the VM option <code>-Dlightkeeper.executionId=paper</code> or
+                <code>-Dlightkeeper.executionId=spigot</code>.</p>
+        </details>
+    </section>
+
     <section class="panel" id="target">
         <h2>Choose the plugin under test</h2>
         <p>LightKeeper uses the current module's packaged JAR, including a replacement produced by Shade or Assembly.
             The JAR must contain a valid <code>plugin.yml</code> or <code>paper-plugin.yml</code>.
             <a href="getting-started.html#first-test">Check that the server enabled it</a> in your test.</p>
-        <ul>
-            <li><strong>Separate test module.</strong> Declare a test dependency on the module that builds the plugin,
-                then set <code>artifactId</code> inside <code>&lt;pluginUnderTest&gt;</code>.
-                Add <code>groupId</code> if the name is ambiguous. For an attached JAR, match the
-                <code>classifier</code> in both places. See the
-                <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples/reactor">multi-module example</a>.</li>
-            <li><strong>Specific file.</strong> Set <code>path</code> inside <code>&lt;pluginUnderTest&gt;</code>.
-                Relative paths start at the module directory. If this file is missing, preparation fails.</li>
-            <li><strong>Server only.</strong> Set <code>&lt;serverOnly&gt;true&lt;/serverOnly&gt;</code> and omit
-                <code>&lt;pluginUnderTest&gt;</code>. You can still supply extra plugins.</li>
-        </ul>
-        <p>In a multi-module build, inherit <code>lock-build</code> from the parent so another build cannot
-            change JARs during preparation. Bind <code>prepare-server</code> and Failsafe in the test module.
-            The <a href="setup.html">setup configurator</a> generates both POM fragments.</p>
+        <p>Leave out <code>&lt;pluginUnderTest&gt;</code> for that default, even when installing
+            <a href="#plugins">extra plugins</a>. Use it to select a different JAR in one of these ways.</p>
+        <h3>Separate test module</h3>
+        <p>Inherit <code>lock-build</code> from the parent so another build cannot change JARs during preparation.
+            Bind <code>prepare-server</code> and Failsafe in the test module. Declare a test dependency there on
+            the module that packages your plugin. In the
+            <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples/reactor">multi-module example</a>,
+            that module is called <code>packager</code>.</p>
+        <p>Use the dependency's artifact ID in the LightKeeper configuration of your test module.</p>
+        <pre aria-label="Select the plugin module"><code>&lt;pluginUnderTest&gt;
+    &lt;artifactId&gt;packager&lt;/artifactId&gt;
+&lt;/pluginUnderTest&gt;</code></pre>
+        <p>Add <code>groupId</code> if the artifact ID is ambiguous. The
+            <a href="setup.html">setup configurator</a> generates the parent and test module snippets.</p>
+        <h3>Attached JAR</h3>
+        <p>To select an attached JAR from the current module, specify its classifier. For a dependency,
+            include its artifact ID as well and specify the same classifier on the dependency.</p>
+        <pre aria-label="Select the shaded attachment"><code>&lt;pluginUnderTest&gt;
+    &lt;classifier&gt;shaded&lt;/classifier&gt;
+&lt;/pluginUnderTest&gt;</code></pre>
+        <h3>Specific file</h3>
+        <p>Use a path on its own. Relative paths start at the module directory. A missing file fails preparation.</p>
+        <pre aria-label="Select a local plugin JAR"><code>&lt;pluginUnderTest&gt;
+    &lt;path&gt;target/MyPlugin.jar&lt;/path&gt;
+&lt;/pluginUnderTest&gt;</code></pre>
+        <p><strong>Server only.</strong> To skip the plugin under test, set
+            <code>&lt;serverOnly&gt;true&lt;/serverOnly&gt;</code> and omit <code>&lt;pluginUnderTest&gt;</code>.
+            LightKeeper still installs extra plugins.</p>
     </section>
 
     <section class="panel" id="plugins">
         <h2>Install other plugins</h2>
-        <p>Put JARs in <code>src/test/lightkeeper/plugins/</code> or use the
+        <p>LightKeeper installs extra plugins alongside the plugin under test.
+            Put JARs in <code>src/test/lightkeeper/plugins/</code> or use the
             <a href="getting-started.html#extra-plugins">Vault download example</a>.
-            With an explicit <code>&lt;plugins&gt;</code> list, add <code>&lt;pluginUnderTest/&gt;</code> next to
-            the list to include the current module's JAR. In a separate test module, keep your existing
-            <code>&lt;pluginUnderTest&gt;</code> selection. Each installed JAR needs a distinct filename.</p>
-        <p>Use one <code>&lt;plugin&gt;</code> per additional JAR inside that list.
+            Each installed JAR needs a distinct filename.</p>
+        <p>For an explicit list, put one <code>&lt;plugin&gt;</code> per additional JAR inside <code>&lt;plugins&gt;</code>.
             The <code>sourceType</code> determines which values to supply.</p>
         <ul>
             <li><code>path</code> uses a local JAR at <code>path</code>.</li>

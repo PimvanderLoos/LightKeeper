@@ -111,23 +111,15 @@
     <section class="panel">
         <h2>How can I run the same tests on Paper and Spigot?</h2>
         <p>
-            Use separate Paper/Spigot profiles and perform initial verification with the desired profile. A module with
-            several active preparations requires <code>lightkeeper.executionId</code> to select a native variant.
-            Explicit manifests remain available for advanced Failsafe matrices, as in LK's own integration tests.
+            Run the <a href="getting-started.html#multiple-server-types">two command-line examples</a> or
+            <a href="configuration.html#both-servers">configure one Maven build to test both servers</a>.
         </p>
     </section>
     <section class="panel">
         <h2>Which plugin does LightKeeper install?</h2>
         <p>By default LightKeeper installs the JAR that Maven packages for the current module.
-            You can also <a href="configuration.html#target">select a different JAR</a>.</p>
-    </section>
-    <section class="panel">
-        <h2>Why did my plugin disappear after I added a list of plugins?</h2>
-        <p>Older projects used <code>&lt;plugins&gt;</code> to supply the entire list of plugins to install.
-            LightKeeper still treats a nonempty list this way if you omit <code>&lt;pluginUnderTest&gt;</code>.</p>
-        <p>To include your own module's JAR, add <code>&lt;pluginUnderTest/&gt;</code> next to the list
-            in the LightKeeper configuration. See the <a href="getting-started.html#extra-plugins">Vault example</a>.
-            In a separate test module, keep the selection pointing to the module that builds the plugin.</p>
+            You can <a href="configuration.html#target">select a different JAR</a>.
+            <a href="getting-started.html#extra-plugins">Extra plugins such as Vault</a> are installed alongside it.</p>
     </section>
     <section class="panel">
         <h2>Must my plugin enable successfully?</h2>
