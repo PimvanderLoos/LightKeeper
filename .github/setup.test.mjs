@@ -8,7 +8,7 @@ const coordinates = {groupId: 'example.lightkeeper.reactor', artifactId: 'packag
 test('single module has tested default preparation, complete test and bounded commands', () => {
     const result = renderSetup(presets, 'single');
     assert.equal(result.length, 3);
-    assert.match(result[0].text, /<goal>lock-build<\/goal>/);
+    assert.doesNotMatch(result[0].text, /lock-build/);
     assert.match(result[0].text, /<goal>prepare-server<\/goal>/);
     assert.match(result[1].text, /^package example;/);
     assert.match(result[1].text, /class GettingStartedIT/);
@@ -17,15 +17,17 @@ test('single module has tested default preparation, complete test and bounded co
     assert.equal(result[2].text, 'mvn lightkeeper:doctor\nmvn verify');
 });
 
-test('reactor keeps parent guard and E2E producer selection in their correct POMs', () => {
+test('reactor shares repositories and binds preparation only in the E2E module', () => {
     const result = renderSetup(presets, 'reactor', coordinates);
-    assert.match(result[0].text, /<goal>lock-build<\/goal>/);
-    assert.doesNotMatch(result[0].text, /<goal>prepare-server<\/goal>/);
+    assert.doesNotMatch(result[0].text, /lock-build/);
+    assert.match(result[0].text, /<pluginRepositories>/);
+    assert.doesNotMatch(result[0].text, /<build>/);
+    assert.match(result[1].text, /<goal>prepare-server<\/goal>/);
     assert.match(result[1].text, /<groupId>example.lightkeeper.reactor<\/groupId>/);
     assert.match(result[1].text, /<artifactId>packager<\/artifactId>/);
     assert.match(result[1].text, /<version>\$\{project.version\}<\/version>/);
     assert.doesNotMatch(result[1].text, /__PRODUCER_|<goal>lock-build<\/goal>/);
-    assert.equal(result[3].text, 'mvn -pl :e2e -am lightkeeper:doctor\nmvn -pl :e2e -am verify');
+    assert.equal(result[3].text, `mvn -pl :e2e -am nl.pim16aap2.lightkeeper:lightkeeper-maven-plugin:${presets.version}:doctor\nmvn -pl :e2e -am verify`);
 });
 
 test('reject markup, command injection, unexpanded group properties and invalid layouts before copying', () => {

@@ -21,12 +21,18 @@ export function renderSetup(presets, mode, producer = {}) {
             }
         }
         const fragment = presets.e2e.replace(/__PRODUCER_(?:GROUP|ARTIFACT|VERSION)__/g, key => coordinates[key]);
-        result.push({title: 'Reactor parent pom.xml — inherited by every producer and E2E module', text: presets.parent});
+        result.push({title: 'Reactor parent pom.xml — shared version and repositories', text: presets.parent});
         result.push({title: 'E2E module pom.xml — merge these sections', text: fragment});
     }
     result.push({title: 'src/test/java/example/GettingStartedIT.java — replace ConsumerPlugin with your plugin name', text: presets.test});
-    result.push({title: mode === 'single' ? 'Run from your plugin module' : 'Run from the reactor root (selects upstream producers)',
-        text: mode === 'single' ? 'mvn lightkeeper:doctor\nmvn verify' : `mvn -pl :${producer.e2eArtifactId.trim()} -am lightkeeper:doctor\nmvn -pl :${producer.e2eArtifactId.trim()} -am verify`});
+    const selection = mode === 'reactor' ? ` -pl :${producer.e2eArtifactId.trim()} -am` : '';
+    const doctor = mode === 'reactor'
+        ? `nl.pim16aap2.lightkeeper:lightkeeper-maven-plugin:${presets.version}:doctor`
+        : 'lightkeeper:doctor';
+    result.push({
+        title: mode === 'single' ? 'Run from your plugin module' : 'Run from the reactor root (selects upstream producers)',
+        text: `mvn${selection} ${doctor}\nmvn${selection} verify`
+    });
     return result;
 }
 

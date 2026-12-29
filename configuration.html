@@ -88,21 +88,24 @@ mvn verify -Pspigot</code></pre>
         </details>
         <details>
             <summary>Run both servers in one build</summary>
-            <p id="both-servers">For the single-module setup, replace the LightKeeper and Failsafe entries from
-                <a href="getting-started.html#maven-plugin">step 2</a> and <a href="getting-started.html#failsafe">step 4</a> under
-                <code>&lt;build&gt;&lt;plugins&gt;</code>. Keep shared settings such as extra plugins in
-                LightKeeper's top-level <code>&lt;configuration&gt;</code>.</p>
-            <p>Lock the build once. Give each <code>prepare-server</code> execution its own ID,
-                working directory and manifest path.</p>
+            <p id="both-servers">In the module that runs your tests, <strong>replace the existing
+                <code>&lt;executions&gt;</code> blocks</strong> in the
+                <a href="getting-started.html#maven-plugin">LightKeeper plugin</a> and
+                <a href="getting-started.html#failsafe">Failsafe</a> with the matching blocks below.
+                This applies to both single-module projects and separate E2E modules.</p>
+            <p>Keep <code>serverVersion</code> and extra <code>plugins</code> in LightKeeper's shared
+                <code>&lt;configuration&gt;</code>. In a separate E2E module, also keep
+                <a href="#target"><code>pluginUnderTest</code></a> there and keep your test dependency on the
+                module that packages the JAR. Both servers will use the same plugin and dependencies.</p>
+            <p>Give each <code>prepare-server</code> execution its own ID, working directory and manifest path.</p>
             <pre aria-label="Prepare Paper and Spigot"><code data-maven-plugin="lightkeeper">&lt;plugin&gt;
     &lt;groupId&gt;nl.pim16aap2.lightkeeper&lt;/groupId&gt;
     &lt;artifactId&gt;lightkeeper-maven-plugin&lt;/artifactId&gt;
     &lt;version&gt;${lightkeeper.version}&lt;/version&gt;
+    &lt;configuration&gt;
+        &lt;!-- Keep your shared serverVersion, pluginUnderTest and extra plugins here. --&gt;
+    &lt;/configuration&gt;
     &lt;executions&gt;
-        &lt;execution&gt;
-            &lt;id&gt;protect-build&lt;/id&gt;
-            &lt;goals&gt;&lt;goal&gt;lock-build&lt;/goal&gt;&lt;/goals&gt;
-        &lt;/execution&gt;
         &lt;execution&gt;
             &lt;id&gt;paper&lt;/id&gt;
             &lt;goals&gt;&lt;goal&gt;prepare-server&lt;/goal&gt;&lt;/goals&gt;
@@ -179,8 +182,7 @@ mvn verify -Pspigot</code></pre>
         <p>Leave out <code>&lt;pluginUnderTest&gt;</code> for that default, even when installing
             <a href="#plugins">extra plugins</a>. Use it to select a different JAR in one of these ways.</p>
         <h3>Separate test module</h3>
-        <p>Inherit <code>lock-build</code> from the parent so another build cannot change JARs during preparation.
-            Bind <code>prepare-server</code> and Failsafe in the test module. Declare a test dependency there on
+        <p>Bind <code>prepare-server</code> and Failsafe in the test module. Declare a test dependency there on
             the module that packages your plugin. In the
             <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples/reactor">multi-module example</a>,
             that module is called <code>packager</code>.</p>
