@@ -59,14 +59,12 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
 
     <section class="panel" id="add-to-your-plugin">
         <h2>1. Add LightKeeper to your project</h2>
-        <p>These steps put tests in the Maven module that builds your plugin JAR.
-            Tests in a separate module? Use the
-            <a href="https://github.com/PimvanderLoos/LightKeeper/blob/master/examples/reactor/README.md">multi-module guide</a>
-            or <a href="setup.html">generate the setup for your project</a>.</p>
-        <p>The starter supplies JUnit, LightKeeper and its assertions. Merge these sections into your
-            plugin's <code>pom.xml</code> under <code>&lt;project&gt;</code>.
-            If a section already exists, add only its contents. Keep your existing API dependencies and packaging.</p>
-        <pre aria-label="LightKeeper repositories and test dependency"><code>&lt;properties&gt;
+        <p>Keep your existing dependencies and packaging. Merge these sections under <code>&lt;project&gt;</code>
+            in the POMs indicated below. If a section already exists, add only its contents. You can also
+            <a href="setup.html">generate the setup for your project</a>.</p>
+        <p>Add the version and repositories to your plugin's <code>pom.xml</code> for a single module,
+            or to the shared parent POM for a multi-module project.</p>
+        <pre aria-label="LightKeeper version and repositories"><code>&lt;properties&gt;
     &lt;lightkeeper.version&gt;1.2.0-SNAPSHOT&lt;/lightkeeper.version&gt;
 &lt;/properties&gt;
 &lt;repositories&gt;
@@ -80,8 +78,9 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
         &lt;id&gt;eldonexus-snapshots&lt;/id&gt;
         &lt;url&gt;https://eldonexus.de/repository/maven-snapshots/&lt;/url&gt;
     &lt;/pluginRepository&gt;
-&lt;/pluginRepositories&gt;
-&lt;dependencies&gt;
+&lt;/pluginRepositories&gt;</code></pre>
+        <p>Add the starter only to the module that runs your tests. It supplies JUnit, LightKeeper and its assertions.</p>
+        <pre aria-label="LightKeeper starter dependency"><code>&lt;dependencies&gt;
     &lt;dependency&gt;
         &lt;groupId&gt;nl.pim16aap2.lightkeeper&lt;/groupId&gt;
         &lt;artifactId&gt;lightkeeper-junit-starter&lt;/artifactId&gt;
@@ -93,10 +92,14 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
 
     <section class="panel" id="maven-plugin">
         <h2>2. Add the LightKeeper Maven plugin</h2>
-        <p>Put this plugin inside <code>&lt;build&gt;&lt;plugins&gt;</code> in the same POM.
-            LightKeeper installs the JAR that Maven builds for you. It must include <code>plugin.yml</code>
-            or <code>paper-plugin.yml</code>.</p>
-        <pre aria-label="LightKeeper Maven plugin"><code data-maven-plugin="lightkeeper">&lt;plugin&gt;
+        <p>Choose your project layout. Add the LightKeeper plugin under <code>&lt;build&gt;&lt;plugins&gt;</code>
+            in each POM shown.
+            Your plugin JAR must include <code>plugin.yml</code> or <code>paper-plugin.yml</code>.</p>
+        <details id="single-module">
+            <summary>Single module</summary>
+            <p>Add both goals to your plugin's <code>pom.xml</code>. LightKeeper prepares the server
+                with the JAR built by this module.</p>
+            <pre aria-label="single-module LightKeeper plugin"><code data-maven-plugin="lightkeeper">&lt;plugin&gt;
     &lt;groupId&gt;nl.pim16aap2.lightkeeper&lt;/groupId&gt;
     &lt;artifactId&gt;lightkeeper-maven-plugin&lt;/artifactId&gt;
     &lt;version&gt;${lightkeeper.version}&lt;/version&gt;
@@ -112,20 +115,73 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
         &lt;/execution&gt;
     &lt;/executions&gt;
 &lt;/plugin&gt;</code></pre>
-        <p id="multi-module"><strong>Tests in a separate Maven module?</strong> Inherit <code>lock-build</code>
-            from the parent. Run <code>prepare-server</code> and Failsafe in the test module.
-            Add a test dependency there on the module that builds your plugin JAR.
-            Use <code>&lt;pluginUnderTest&gt;</code> to tell LightKeeper which dependency to install.
-            See the <a href="configuration.html#target">selection example</a> or
-            <a href="setup.html">generate both POM snippets</a>.</p>
+        </details>
+        <details id="multi-module">
+            <summary>Multi-module project</summary>
+            <p>In the <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples/reactor">example project</a>,
+                <code>packager</code> builds the final plugin JAR and <code>e2e</code> runs the tests.</p>
+            <h3>Shared parent (<code>pom.xml</code>)</h3>
+            <p>Include only the <code>lock-build</code> goal. It prevents another LightKeeper build from
+                changing the files Maven is packaging for your tests.</p>
+            <pre aria-label="parent LightKeeper plugin"><code data-maven-plugin="lightkeeper">&lt;plugin&gt;
+    &lt;groupId&gt;nl.pim16aap2.lightkeeper&lt;/groupId&gt;
+    &lt;artifactId&gt;lightkeeper-maven-plugin&lt;/artifactId&gt;
+    &lt;version&gt;${lightkeeper.version}&lt;/version&gt;
+    &lt;executions&gt;
+        &lt;execution&gt;
+            &lt;goals&gt;
+                &lt;goal&gt;lock-build&lt;/goal&gt;
+            &lt;/goals&gt;
+        &lt;/execution&gt;
+    &lt;/executions&gt;
+&lt;/plugin&gt;</code></pre>
+            <p>Check that the test module and the modules it depends on inherit this POM through
+                <code>&lt;parent&gt;</code>. Maven then runs <code>lock-build</code> in each one, so
+                <code>packager/pom.xml</code> needs no extra plugin entry.
+                Listing modules in <code>&lt;modules&gt;</code> alone does not set up inheritance.</p>
+            <h3>Test module (<code>e2e/pom.xml</code>)</h3>
+            <p>For a separate test module, add this dependency alongside the starter in <code>&lt;dependencies&gt;</code>.
+                Use the group ID, artifact ID and version of the module that builds your plugin JAR.
+                Maven will build that module first.</p>
+            <pre aria-label="test dependency on the plugin module"><code>&lt;dependency&gt;
+    &lt;groupId&gt;example.lightkeeper.reactor&lt;/groupId&gt;
+    &lt;artifactId&gt;packager&lt;/artifactId&gt;
+    &lt;version&gt;${project.version}&lt;/version&gt;
+    &lt;scope&gt;test&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+            <p>Add <code>prepare-server</code> under <code>&lt;build&gt;&lt;plugins&gt;</code> in this test module only.
+                Use the same artifact ID in <a href="configuration.html#target"><code>&lt;pluginUnderTest&gt;</code></a>
+                to tell LightKeeper which JAR to install.</p>
+            <pre aria-label="test module LightKeeper plugin"><code data-maven-plugin="lightkeeper">&lt;plugin&gt;
+    &lt;groupId&gt;nl.pim16aap2.lightkeeper&lt;/groupId&gt;
+    &lt;artifactId&gt;lightkeeper-maven-plugin&lt;/artifactId&gt;
+    &lt;version&gt;${lightkeeper.version}&lt;/version&gt;
+    &lt;configuration&gt;
+        &lt;pluginUnderTest&gt;
+            &lt;artifactId&gt;packager&lt;/artifactId&gt;
+        &lt;/pluginUnderTest&gt;
+        &lt;!-- Optional settings from step 3 go here --&gt;
+    &lt;/configuration&gt;
+    &lt;executions&gt;
+        &lt;execution&gt;
+            &lt;id&gt;prepare-tests&lt;/id&gt;
+            &lt;goals&gt;
+                &lt;goal&gt;prepare-server&lt;/goal&gt;
+            &lt;/goals&gt;
+        &lt;/execution&gt;
+    &lt;/executions&gt;
+&lt;/plugin&gt;</code></pre>
+            <p>If the same module builds the plugin JAR and runs the tests, put <code>prepare-server</code> there
+                and omit the extra dependency and <code>&lt;pluginUnderTest&gt;</code>.</p>
+        </details>
     </section>
 
     <section class="panel" id="configure">
         <h2>3. Configure LightKeeper (optional)</h2>
         <p>LightKeeper runs Paper 1.21.11 with your plugin by default. If that is all you need,
             <a href="#failsafe">skip to step 4</a>.</p>
-        <p>Paste any XML below inside the <code>&lt;configuration&gt;</code> block of
-            <code>lightkeeper-maven-plugin</code> in <a href="#maven-plugin">step 2</a>.</p>
+        <p>In the module that runs your tests, paste any XML below inside the
+            <code>&lt;configuration&gt;</code> block marked in <a href="#maven-plugin">step 2</a>.</p>
         <details>
             <summary>Choose a Minecraft version</summary>
             <p id="version">To run Minecraft 26.3 on Paper or Spigot, use Java 25 and add this line.</p>
@@ -144,7 +200,7 @@ mvn -f examples/single-module/pom.xml -Dit.test=GettingStartedIT verify</code></
             <summary>Testing on multiple server types</summary>
             <p id="multiple-server-types"><strong>From the command line.</strong> To run the same tests on Paper
                 and Spigot, leave <code>serverType</code> out of the configuration in step 2.
-                After completing step 5, run these commands from your plugin module.</p>
+                After completing step 5, run these commands from your project root.</p>
             <pre aria-label="Run tests on Paper and Spigot"><code>mvn verify -Dlightkeeper.serverType=paper
 mvn verify -Dlightkeeper.serverType=spigot</code></pre>
             <p><strong>In your POM.</strong> Use <a href="configuration.html#server-profiles">Maven profiles</a>
@@ -183,7 +239,8 @@ mvn verify -Dlightkeeper.serverType=spigot</code></pre>
 
     <section class="panel" id="failsafe">
         <h2>4. Configure Maven Failsafe</h2>
-        <p>Add Failsafe alongside LightKeeper under <code>&lt;build&gt;&lt;plugins&gt;</code>.
+        <p>Add Failsafe under <code>&lt;build&gt;&lt;plugins&gt;</code> only in the POM where you added
+            <code>prepare-server</code>.
             It runs your integration tests after Maven packages the plugin and LightKeeper prepares the server.</p>
         <pre aria-label="Maven Failsafe plugin"><code>&lt;plugin&gt;
     &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
@@ -205,7 +262,7 @@ mvn verify -Dlightkeeper.serverType=spigot</code></pre>
 
     <section class="panel" id="first-test">
         <h2>5. Write and run your first test</h2>
-        <p>Save this class as <code>src/test/java/example/GettingStartedIT.java</code>.
+        <p>In the module with Failsafe, save this class as <code>src/test/java/example/GettingStartedIT.java</code>.
             Replace <code>ConsumerPlugin</code> with the <code>name</code> from your
             <code>plugin.yml</code> or <code>paper-plugin.yml</code>.</p>
         <p>The first test checks that the server enabled your plugin. The second checks that a simulated player
@@ -250,8 +307,13 @@ class GettingStartedIT
         assertThat(world).hasBlockAt(1, 100, 0).ofType("minecraft:stone");
     }
 }</code></pre>
-        <p>Run the tests from your plugin module. The first run downloads server files. Later runs reuse the cache.</p>
+        <p><strong>Single module.</strong> Run this command from your plugin directory.</p>
         <pre aria-label="Maven verification command"><code>mvn verify</code></pre>
+        <p><strong>Multi-module project.</strong> Run this command from the project root.
+            Replace <code>e2e</code> with the artifact ID of the module that runs your tests.
+            <code>-am</code> builds the modules it depends on first.</p>
+        <pre aria-label="multi-module Maven verification command"><code>mvn -pl :e2e -am verify</code></pre>
+        <p>The first run downloads server files. Later runs reuse the cache.</p>
         <p>Look for <code>Tests run: 2, Failures: 0, Errors: 0, Skipped: 0</code> for <code>GettingStartedIT</code>
             and <code>BUILD SUCCESS</code>. If a test fails, open the <a href="ide-testing.html#progress-and-reports">report linked in the build output</a>.</p>
     </section>
