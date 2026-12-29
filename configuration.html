@@ -37,7 +37,7 @@
             <a href="getting-started.html#maven-plugin">See the complete plugin declaration</a>.</p>
         <p><a href="#server">Server and Java</a> · <a href="#target">Your plugin</a> ·
             <a href="#plugins">Other plugins</a> · <a href="#files">Files and worlds</a> ·
-            <a href="#downloads">Downloads and caches</a></p>
+            <a href="#downloads">Downloads and caches</a> · <a href="#parallel">Parallel execution</a></p>
     </section>
 
     <section class="panel" id="server">
@@ -113,6 +113,17 @@
             <code>pluginArtifactCacheDirectoryRoot</code> to change their locations.
             See <a href="https://github.com/PimvanderLoos/LightKeeper/blob/master/docs/usage-reference.md#caching-and-retry-behavior">cache expiry settings</a>
             and <a href="github-actions.html#caching">caching with GitHub Actions</a>.</p>
+    </section>
+
+    <section class="panel" id="parallel">
+        <h2>Parallel test execution</h2>
+        <p>When JUnit parallel class execution is enabled, LightKeeper runs each discovered test class in its own
+            isolated session and caps concurrently running Minecraft servers per JVM via
+            <code>-Dlightkeeper.maxConcurrentServers=2</code> (default <code>2</code>; set any positive integer to
+            match available RAM and <code>memoryMb</code>, keeping at least <code>2</code> when mixing
+            <code>@ReusableServer</code> with isolated classes or <code>@FreshServer</code> methods). See
+            <a href="ide-testing.html#parallel-execution">Parallel test class execution</a> for the
+            <code>junit-platform.properties</code> setup and explicit-manifest behavior.</p>
     </section>
 </main>
 
