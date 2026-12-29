@@ -6,6 +6,7 @@ import nl.pim16aap2.lightkeeper.framework.EntitySnapshot;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
 import nl.pim16aap2.lightkeeper.framework.PlayerHandle;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.framework.Vec3;
 import nl.pim16aap2.lightkeeper.protocol.CommandSource;
 import nl.pim16aap2.lightkeeper.protocol.IProtocolValue;
@@ -40,6 +41,7 @@ import static nl.pim16aap2.lightkeeper.maven.test.FullLoginItSupport.playerPosit
  * ({@link LightkeeperFullLoginValidationIT}) covers the login-event contract and the denial matrix.
  */
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperFullLoginSessionIT
 {
     private static final String CHAT_EVENT = "org.bukkit.event.player.AsyncPlayerChatEvent";

@@ -190,4 +190,30 @@ class ServerConcurrencyLimiterTest
         }
         assertThat(limiter.activeCount()).isZero();
     }
+
+    @Test
+    void acquire_shouldFailFastWhenAllSlotsArePinnedByReusableServers()
+    {
+        // setup
+        final ServerConcurrencyLimiter limiter = new ServerConcurrencyLimiter(1);
+
+        // execute
+        final Throwable failure;
+        try (ServerConcurrencyLimiter.Permit ignored = limiter.acquire(true))
+        {
+            failure = catchThrowable(() -> limiter.acquire(false));
+        }
+
+        // verify
+        assertThat(failure)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(ServerConcurrencyLimiter.MAX_CONCURRENT_SERVERS_PROPERTY)
+            .hasMessageContaining("@ReusableServer");
+        try (ServerConcurrencyLimiter.Permit afterRelease = limiter.acquire(false))
+        {
+            assertThat(afterRelease).isNotNull();
+            assertThat(limiter.activeCount()).isEqualTo(1);
+        }
+        assertThat(limiter.activeCount()).isZero();
+    }
 }

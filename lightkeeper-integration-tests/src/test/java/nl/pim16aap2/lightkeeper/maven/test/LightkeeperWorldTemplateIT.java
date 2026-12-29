@@ -2,6 +2,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.framework.WorldHandle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +13,7 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.catchThrowable;
 
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperWorldTemplateIT
 {
     private static final String TEMPLATE_NAME = "lightkeeper-fixture-world";

@@ -20,6 +20,7 @@ final class PlayerScopeRegistry
     private static final System.Logger LOG = System.getLogger(PlayerScopeRegistry.class.getName());
 
     private final Map<UUID, ScopeBinding> createdPlayers = new ConcurrentHashMap<>();
+    private final ThreadLocal<@Nullable String> activeClassExecutionId = new ThreadLocal<>();
     private final ThreadLocal<ScopeBinding> activeResourceScope = ThreadLocal.withInitial(ScopeBinding::classScope);
 
     @Inject
@@ -37,31 +38,82 @@ final class PlayerScopeRegistry
         createdPlayers.remove(playerId);
     }
 
+    void beginClassScope(String classExecutionId)
+    {
+        final String resolvedClassExecutionId = validateExecutionId(classExecutionId, "classExecutionId");
+        activeClassExecutionId.set(resolvedClassExecutionId);
+        activeResourceScope.set(ScopeBinding.classScope(resolvedClassExecutionId));
+    }
+
     void beginMethodScope(String methodExecutionId)
     {
-        activeResourceScope.set(ScopeBinding.methodScope(validateMethodExecutionId(methodExecutionId)));
+        final String resolvedMethodExecutionId = validateExecutionId(methodExecutionId, "methodExecutionId");
+        activeResourceScope.set(ScopeBinding.methodScope(activeClassExecutionId.get(), resolvedMethodExecutionId));
+    }
+
+    void beginMethodScope(String classExecutionId, String methodExecutionId)
+    {
+        final String resolvedClassExecutionId = validateExecutionId(classExecutionId, "classExecutionId");
+        final String resolvedMethodExecutionId = validateExecutionId(methodExecutionId, "methodExecutionId");
+        activeClassExecutionId.set(resolvedClassExecutionId);
+        activeResourceScope.set(ScopeBinding.methodScope(resolvedClassExecutionId, resolvedMethodExecutionId));
     }
 
     void endMethodScope(String methodExecutionId, Consumer<UUID> playerRemover)
     {
-        final String resolvedMethodExecutionId = validateMethodExecutionId(methodExecutionId);
+        final String resolvedMethodExecutionId = validateExecutionId(methodExecutionId, "methodExecutionId");
         cleanupPlayersByScope(
             scopeBinding ->
                 scopeBinding.scope() == ResourceScope.METHOD &&
                     resolvedMethodExecutionId.equals(scopeBinding.methodExecutionId()),
             playerRemover
         );
-        activeResourceScope.set(ScopeBinding.classScope());
+        final @Nullable String currentClassExecutionId = activeClassExecutionId.get();
+        if (currentClassExecutionId == null)
+        {
+            activeResourceScope.remove();
+        }
+        else
+        {
+            activeResourceScope.set(ScopeBinding.classScope(currentClassExecutionId));
+        }
+    }
+
+    void endClassScope(String classExecutionId, Consumer<UUID> playerRemover)
+    {
+        final String resolvedClassExecutionId = validateExecutionId(classExecutionId, "classExecutionId");
+        cleanupPlayersByScope(
+            scopeBinding -> resolvedClassExecutionId.equals(scopeBinding.classExecutionId()),
+            playerRemover
+        );
+        clearThreadScope();
+    }
+
+    void invalidateClassScope(String classExecutionId)
+    {
+        final String resolvedClassExecutionId = validateExecutionId(classExecutionId, "classExecutionId");
+        createdPlayers.entrySet().removeIf(
+            entry -> resolvedClassExecutionId.equals(entry.getValue().classExecutionId())
+        );
+        clearThreadScope();
+    }
+
+    void clearThreadScope()
+    {
+        activeClassExecutionId.remove();
+        activeResourceScope.remove();
     }
 
     void cleanupAll(Consumer<UUID> playerRemover)
     {
         cleanupPlayersByScope(scopeBinding -> true, playerRemover);
+        clearThreadScope();
     }
 
     void invalidateAll()
     {
         createdPlayers.clear();
+        clearThreadScope();
     }
 
     private void cleanupPlayersByScope(Predicate<ScopeBinding> scopeSelector, Consumer<UUID> playerRemover)
@@ -92,16 +144,19 @@ final class PlayerScopeRegistry
         }
     }
 
-    private static String validateMethodExecutionId(String methodExecutionId)
+    private static String validateExecutionId(String executionId, String parameterName)
     {
-        final String trimmedMethodExecutionId =
-            Objects.requireNonNull(methodExecutionId, "methodExecutionId may not be null.").trim();
-        if (trimmedMethodExecutionId.isEmpty())
-            throw new IllegalArgumentException("methodExecutionId may not be blank.");
-        return trimmedMethodExecutionId;
+        final String trimmedExecutionId =
+            Objects.requireNonNull(executionId, parameterName + " may not be null.").trim();
+        if (trimmedExecutionId.isEmpty())
+            throw new IllegalArgumentException(parameterName + " may not be blank.");
+        return trimmedExecutionId;
     }
 
-    private record ScopeBinding(ResourceScope scope, @Nullable String methodExecutionId)
+    private record ScopeBinding(
+        ResourceScope scope,
+        @Nullable String classExecutionId,
+        @Nullable String methodExecutionId)
     {
         private ScopeBinding
         {
@@ -114,12 +169,17 @@ final class PlayerScopeRegistry
 
         private static ScopeBinding classScope()
         {
-            return new ScopeBinding(ResourceScope.CLASS, null);
+            return new ScopeBinding(ResourceScope.CLASS, null, null);
         }
 
-        private static ScopeBinding methodScope(String methodExecutionId)
+        private static ScopeBinding classScope(String classExecutionId)
         {
-            return new ScopeBinding(ResourceScope.METHOD, methodExecutionId);
+            return new ScopeBinding(ResourceScope.CLASS, classExecutionId, null);
+        }
+
+        private static ScopeBinding methodScope(@Nullable String classExecutionId, String methodExecutionId)
+        {
+            return new ScopeBinding(ResourceScope.METHOD, classExecutionId, methodExecutionId);
         }
     }
 

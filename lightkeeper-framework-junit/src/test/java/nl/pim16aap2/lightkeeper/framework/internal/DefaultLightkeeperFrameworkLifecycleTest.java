@@ -432,6 +432,115 @@ class DefaultLightkeeperFrameworkLifecycleTest
         verify(playerScopeRegistry, never()).beginMethodScope("method-3");
     }
 
+    @Test
+    void isHealthy_shouldReflectOpenRunningAndCleanupState()
+    {
+        // setup
+        final MinecraftServerProcess minecraftServerProcess = mock(MinecraftServerProcess.class);
+        when(minecraftServerProcess.isRunning()).thenReturn(true);
+        final UdsAgentClient agentClient = mock(UdsAgentClient.class);
+        final DefaultLightkeeperFramework framework = new DefaultLightkeeperFramework(
+            runtimeManifest(),
+            minecraftServerProcess,
+            agentClient,
+            new PlayerScopeRegistry()
+        );
+
+        // execute + verify: healthy while open and running
+        assertThat(framework.isHealthy()).isTrue();
+
+        // execute + verify: unhealthy when process stops running
+        when(minecraftServerProcess.isRunning()).thenReturn(false);
+        assertThat(framework.isHealthy()).isFalse();
+
+        // execute + verify: unhealthy after crash until restart
+        when(minecraftServerProcess.isRunning()).thenReturn(true);
+        framework.server().crash();
+        assertThat(framework.isHealthy()).isFalse();
+
+        when(minecraftServerProcess.isRunning()).thenReturn(false, true);
+        framework.server().start();
+        assertThat(framework.isHealthy()).isTrue();
+
+        // execute + verify: unhealthy after close
+        framework.close();
+        assertThat(framework.isHealthy()).isFalse();
+    }
+
+    @Test
+    void endClassScope_shouldCleanupClassPlayersAndClearErrorsWhenHealthy()
+    {
+        // setup
+        final MinecraftServerProcess minecraftServerProcess = mock(MinecraftServerProcess.class);
+        when(minecraftServerProcess.isRunning()).thenReturn(true);
+        final UdsAgentClient agentClient = mock(UdsAgentClient.class);
+        final PlayerScopeRegistry playerScopeRegistry = new PlayerScopeRegistry();
+        final DefaultLightkeeperFramework framework = new DefaultLightkeeperFramework(
+            runtimeManifest(),
+            minecraftServerProcess,
+            agentClient,
+            playerScopeRegistry
+        );
+        final UUID classPlayer = UUID.randomUUID();
+        framework.beginClassScope("class-1");
+        playerScopeRegistry.register(classPlayer);
+
+        // execute
+        framework.endClassScope("class-1");
+
+        // verify
+        verify(agentClient, times(1)).removePlayer(classPlayer);
+        verify(agentClient, times(1)).clearServerErrors();
+        assertThat(framework.isHealthy()).isTrue();
+    }
+
+    @Test
+    void endMethodScope_shouldMarkFrameworkUnhealthyWhenClearingServerErrorsFails()
+    {
+        // setup
+        final MinecraftServerProcess minecraftServerProcess = mock(MinecraftServerProcess.class);
+        when(minecraftServerProcess.isRunning()).thenReturn(true);
+        final UdsAgentClient agentClient = mock(UdsAgentClient.class);
+        doThrow(new IllegalStateException("agent disconnected")).when(agentClient).clearServerErrors();
+        final DefaultLightkeeperFramework framework = new DefaultLightkeeperFramework(
+            runtimeManifest(),
+            minecraftServerProcess,
+            agentClient,
+            new PlayerScopeRegistry()
+        );
+        framework.beginMethodScope("class-1", "method-1");
+
+        // execute + verify
+        assertThatThrownBy(() -> framework.endMethodScope("method-1"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("agent disconnected");
+        assertThat(framework.isHealthy()).isFalse();
+    }
+
+    @Test
+    void endClassScope_shouldInvalidateWithoutRpcWhenServerIsDown()
+    {
+        // setup
+        final MinecraftServerProcess minecraftServerProcess = mock(MinecraftServerProcess.class);
+        when(minecraftServerProcess.isRunning()).thenReturn(true);
+        final UdsAgentClient agentClient = mock(UdsAgentClient.class);
+        final PlayerScopeRegistry playerScopeRegistry = mock(PlayerScopeRegistry.class);
+        final DefaultLightkeeperFramework framework = new DefaultLightkeeperFramework(
+            runtimeManifest(),
+            minecraftServerProcess,
+            agentClient,
+            playerScopeRegistry
+        );
+        framework.server().crash();
+
+        // execute
+        framework.endClassScope("class-1");
+
+        // verify
+        verify(playerScopeRegistry, times(1)).invalidateClassScope("class-1");
+        verify(agentClient, never()).clearServerErrors();
+    }
+
     private static RuntimeManifest runtimeManifest()
     {
         return new RuntimeManifest(

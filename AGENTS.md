@@ -30,7 +30,9 @@ Paper or Spigot server through an embedded agent and typed requests over a Unix 
 - Maven selects and packages artifacts. Shared preparation, caching and immutable snapshots belong in
   `lightkeeper-provisioning`. Keep Maven project types out of that module.
 - The framework owns the live test process. Provisioning has its own short-lived `MinecraftServerProcess`.
-  Discovered runtimes use a private session per class. `@FreshServer` restarts the process and keeps its world.
+  Unannotated classes stay isolated per class; opt-in `@ReusableServer` shares a launch-scoped server process across
+  compatible classes. Method-only `@FreshServer` restarts within the class session for unannotated classes, or starts
+  an isolated server without stopping the shared server inside `@ReusableServer` classes.
 - Keep the consumer API in `framework` and runtime implementation in `framework.internal`.
   The JUnit starter supplies dependencies. Preserve handle visibility and player scope cleanup.
 - Keep wire types in `lightkeeper-protocol`, runtime metadata and shared constants in `lightkeeper-runtime-core`,

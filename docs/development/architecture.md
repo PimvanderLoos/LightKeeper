@@ -15,15 +15,17 @@ looking for a Maven module plan. This distinction determines which code ran and 
 | Direct JUnit or IDE with discovery | The same preparation code invokes Maven for current saved inputs. [RuntimePreparation][] shares success or failure for this launch. See [What runs at launch](../ide-testing.md#what-runs-at-launch). |
 
 For automatic discovery, Maven owns packaging, provisioning captures stopped inputs, and JUnit owns a private
-mutable session per class. A process restart preserves session files. See [LightkeeperExtension][] for cleanup
-and diagnostics, including how explicit manifests differ.
+mutable session per class by default (or one launch-scoped session across opt-in `@ReusableServer` classes). A process
+restart preserves session files, while method-level `@FreshServer` inside `@ReusableServer` uses its own isolated
+session. See [LightkeeperExtension][] for cleanup and diagnostics, including how explicit manifests differ.
 
 Concurrency is governed in a strict lock order: **shared-resource lock** ([ServerDirectoryGuard][] for explicit
-manifests, or a future reusable-server lease) → **concurrency permit** ([ServerConcurrencyLimiter][], controlled by
-`lightkeeper.maxConcurrentServers`, default `2`) → **server start**. Acquiring the shared-resource lock first ensures
-waiting shared-server classes never hold concurrency slots needed by isolated parallel classes. For isolated sessions,
-permits are acquired before materializing [ServerSession][] so queued classes do not copy server trees or reserve ports
-early; each session holds a [ServerPortReservation][] from [TargetServerPropertiesConfigurer][] until `ServerSession.close()`.
+manifests or [ReusableServerSession][] for `@ReusableServer` classes) → **concurrency permit**
+([ServerConcurrencyLimiter][], controlled by `lightkeeper.maxConcurrentServers`, default `2`) → **server start**.
+Acquiring the shared-resource lock first ensures waiting shared-server classes never hold concurrency slots needed by
+isolated parallel classes. For isolated sessions, permits are acquired before materializing [ServerSession][] so queued
+classes do not copy server trees or reserve ports early; each session holds a [ServerPortReservation][] from
+[TargetServerPropertiesConfigurer][] until `ServerSession.close()`.
 
 **Two classes are named MinecraftServerProcess.** For a hang preparing a base server, use
 [the provisioning process][provisioning-MinecraftServerProcess]. For a test server that leaks after JUnit exits,
@@ -104,6 +106,7 @@ observation already supplies the data.
 [TargetServerPropertiesConfigurer]: ../../lightkeeper-provisioning/src/main/java/nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.java
 [ServerConcurrencyLimiter]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ServerConcurrencyLimiter.java
 [ServerDirectoryGuard]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ServerDirectoryGuard.java
+[ReusableServerSession]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ReusableServerSession.java
 [LightkeeperParallelExecutionIT]: ../../lightkeeper-integration-tests/src/test/java/nl/pim16aap2/lightkeeper/maven/test/LightkeeperParallelExecutionIT.java
 [FrameworkHandleFactory]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/FrameworkHandleFactory.java
 [PlayerScopeRegistry]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/PlayerScopeRegistry.java

@@ -2,6 +2,8 @@ package nl.pim16aap2.lightkeeper.framework;
 
 import org.junit.jupiter.api.Test;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -12,6 +14,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class FrameworkApiVisibilityTest
 {
+    @Test
+    void lifecycleAnnotations_shouldExposeExpectedTargets()
+    {
+        // execute
+        final Target freshServerTarget = FreshServer.class.getAnnotation(Target.class);
+        final Target reusableServerTarget = ReusableServer.class.getAnnotation(Target.class);
+
+        // verify
+        assertThat(freshServerTarget).isNotNull();
+        assertThat(freshServerTarget.value()).containsExactly(ElementType.METHOD);
+        assertThat(reusableServerTarget).isNotNull();
+        assertThat(reusableServerTarget.value()).containsExactly(ElementType.TYPE);
+    }
+
     @Test
     void constructors_shouldNotBePublicForHandleTypes() throws Exception
     {

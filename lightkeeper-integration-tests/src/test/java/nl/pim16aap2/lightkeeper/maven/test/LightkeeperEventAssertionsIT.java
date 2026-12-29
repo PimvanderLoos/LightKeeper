@@ -2,6 +2,7 @@ package nl.pim16aap2.lightkeeper.maven.test;
 
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.protocol.IProtocolValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +14,7 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 
 /** Exercises typed capture and cancellation assertions through the real agent on both platforms. */
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperEventAssertionsIT
 {
     @Test

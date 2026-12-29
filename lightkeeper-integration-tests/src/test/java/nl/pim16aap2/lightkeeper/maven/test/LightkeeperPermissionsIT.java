@@ -4,12 +4,14 @@ import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
 import nl.pim16aap2.lightkeeper.framework.MenuHandle;
 import nl.pim16aap2.lightkeeper.framework.PermissionControl;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.assertThat;
 
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperPermissionsIT
 {
     private static final String TEST_GUI_PERMISSION = "lightkeeper.testplugin.lktestgui";

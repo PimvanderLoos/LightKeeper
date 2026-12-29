@@ -131,31 +131,45 @@ class ConsumerChecks:
         return root, cp
 
     def parallel_classes(self, root, cp, platform, expected):
-        selectors = ["example.SourceFreshnessIT", "example.FreshSessionIT", "example.IndependentSessionIT"]
+        selectors = [
+            "example.SourceFreshnessIT",
+            "example.FreshSessionIT",
+            "example.ReusableSessionFirstIT",
+            "example.ReusableSessionSecondIT",
+            "example.IndependentSessionIT",
+        ]
         log = self.native(
-            root, cp, platform + "-native-parallel-classes", expected, selectors, 4,
+            root, cp, platform + "-native-parallel-classes", expected, selectors, 6,
             jvm=[
                 f"-Dexpected.platform={platform.upper()}",
                 "-Djunit.jupiter.execution.parallel.enabled=true",
                 "-Djunit.jupiter.execution.parallel.mode.default=same_thread",
                 "-Djunit.jupiter.execution.parallel.mode.classes.default=concurrent",
                 "-Djunit.jupiter.execution.parallel.config.strategy=fixed",
-                "-Djunit.jupiter.execution.parallel.config.fixed.parallelism=3",
+                "-Djunit.jupiter.execution.parallel.config.fixed.parallelism=4",
                 "-Dlightkeeper.maxConcurrentServers=2",
             ],
         )
         require(log.count("LK_BUILD:") == 1, "Parallel classes did not share one producer build")
         require("fresh-process-and-restart-retain-world=true" in log and
+                "reusable-classes-shared-server=true" in log and
                 "independent-class-clean-world=true" in log,
-                "Parallel session isolation/restart proof missing")
+                "Parallel session isolation/reuse/restart proof missing")
         self.completed.append(f"{platform}: parallel JUnit test classes with maxConcurrentServers=2")
 
     def single_launch_cases(self, root, cp, expected):
-        selectors = ["example.SourceFreshnessIT", "example.FreshSessionIT", "example.IndependentSessionIT"]
-        log = self.native(root, cp, "native-multiple-classes", expected, selectors, 4)
+        selectors = [
+            "example.SourceFreshnessIT",
+            "example.FreshSessionIT",
+            "example.ReusableSessionFirstIT",
+            "example.ReusableSessionSecondIT",
+            "example.IndependentSessionIT",
+        ]
+        log = self.native(root, cp, "native-multiple-classes", expected, selectors, 6)
         require(log.count("LK_BUILD:") == 1, "Classes did not share one producer build")
         require("fresh-process-and-restart-retain-world=true" in log and
-                "independent-class-clean-world=true" in log, "Session isolation/restart proof missing")
+                "reusable-classes-shared-server=true" in log and
+                "independent-class-clean-world=true" in log, "Session isolation/reuse/restart proof missing")
         with ThreadPoolExecutor(max_workers=2) as workers:
             results = list(workers.map(lambda index: self.native(
                 root, cp, f"native-concurrent-{index}", expected, [METHOD], 1), range(2)))

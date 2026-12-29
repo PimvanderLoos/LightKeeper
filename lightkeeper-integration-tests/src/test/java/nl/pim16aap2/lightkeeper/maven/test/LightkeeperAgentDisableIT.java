@@ -13,11 +13,11 @@ import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertion
 import static org.assertj.core.api.Assertions.*;
 
 /** Exercises teardown while the Minecraft server keeps ticking after disabling the runtime agent. */
-@FreshServer
 @ExtendWith(LightkeeperExtension.class)
 class LightkeeperAgentDisableIT
 {
     @Test
+    @FreshServer
     void disableAgent_shouldCloseFullLoginConnectionEvenWhenKicksAreVetoed(ILightkeeperFramework framework)
     {
         // setup

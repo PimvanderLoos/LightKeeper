@@ -2,7 +2,6 @@ package nl.pim16aap2.lightkeeper.framework.internal;
 
 import org.jspecify.annotations.Nullable;
 
-import java.util.Objects;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,9 +11,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>Controlled by the {@value #MAX_CONCURRENT_SERVERS_PROPERTY} system property (default
  * {@value #DEFAULT_MAX_CONCURRENT_SERVERS}). Callers that also coordinate exclusive access to a shared server
- * directory or future reusable server must acquire that exclusivity lock <em>before</em> acquiring a permit here,
- * and release the permit <em>before</em> releasing the exclusivity lock so queued shared-server callers never
- * consume concurrency slots needed by isolated test classes.
+ * directory ({@link ServerDirectoryGuard}) or launch-scoped reusable server ({@link ReusableServerSession}) must
+ * acquire that exclusivity lock <em>before</em> acquiring a permit here, and release the permit <em>before</em>
+ * releasing the exclusivity lock so queued shared-server callers never consume concurrency slots needed by isolated
+ * test classes.
  */
 public final class ServerConcurrencyLimiter
 {
@@ -31,6 +31,7 @@ public final class ServerConcurrencyLimiter
     private final int maxConcurrentServers;
     private final Semaphore semaphore;
     private final AtomicInteger activePermits = new AtomicInteger();
+    private final AtomicInteger activeReusablePermits = new AtomicInteger();
 
     ServerConcurrencyLimiter(int maxConcurrentServers)
     {
@@ -84,14 +85,33 @@ public final class ServerConcurrencyLimiter
     }
 
     /**
-     * Acquires a permit from the JVM-wide concurrency limiter, blocking fairly when the cap is reached.
+     * Acquires a standard (non-reusable) permit from the JVM-wide concurrency limiter, blocking fairly when the cap is
+     * reached.
      *
      * @return Owned permit that must be closed after the server process stops or startup fails.
      *
      * @throws IllegalStateException
-     *     If the configured limit is invalid or the calling thread is interrupted while waiting.
+     *     If the configured limit is invalid, all slots are pinned by launch-scoped reusable servers, or the calling
+     *     thread is interrupted while waiting.
      */
     public static Permit acquireGlobal()
+    {
+        return acquireGlobal(false);
+    }
+
+    /**
+     * Acquires a permit from the JVM-wide concurrency limiter, blocking fairly when the cap is reached.
+     *
+     * @param reusable
+     *     Whether the acquired slot is held by a launch-scoped {@code @ReusableServer} instance that remains running
+     *     until the JUnit launch closes.
+     * @return Owned permit that must be closed after the server process stops or startup fails.
+     *
+     * @throws IllegalStateException
+     *     If the configured limit is invalid, all slots are pinned by launch-scoped reusable servers, or the calling
+     *     thread is interrupted while waiting.
+     */
+    public static Permit acquireGlobal(boolean reusable)
     {
         final int configured = configuredLimit();
         final ServerConcurrencyLimiter limiter;
@@ -104,7 +124,17 @@ public final class ServerConcurrencyLimiter
             }
             limiter = globalLimiter;
         }
-        return limiter.acquire();
+        return limiter.acquire(reusable);
+    }
+
+    /**
+     * Returns an unbounded no-op permit for unit-test harnesses that do not launch real server processes.
+     *
+     * @return No-op permit whose {@link Permit#close()} does nothing.
+     */
+    public static Permit noOpPermit()
+    {
+        return new Permit(null, false);
     }
 
     /**
@@ -128,17 +158,49 @@ public final class ServerConcurrencyLimiter
     }
 
     /**
-     * Acquires one server slot, logging progress once when waiting behind active servers.
+     * Acquires one non-reusable server slot, logging progress once when waiting behind active servers.
      *
      * @return Owned permit released on {@link Permit#close()}.
      *
      * @throws IllegalStateException
-     *     If the calling thread is interrupted while waiting.
+     *     If all slots are pinned by launch-scoped reusable servers or the calling thread is interrupted while waiting.
      */
     public Permit acquire()
     {
+        return acquire(false);
+    }
+
+    /**
+     * Acquires one server slot, logging progress once when waiting behind active servers.
+     *
+     * <p>When every slot in this limiter is already held by launch-scoped {@code @ReusableServer} instances (which stay
+     * running until the JUnit launch closes), fails fast with an actionable error instead of deadlocking.
+     *
+     * @param reusable
+     *     Whether the acquired slot belongs to a launch-scoped {@code @ReusableServer}.
+     * @return Owned permit released on {@link Permit#close()}.
+     *
+     * @throws IllegalStateException
+     *     If all slots are pinned by launch-scoped reusable servers or the calling thread is interrupted while waiting.
+     */
+    public Permit acquire(boolean reusable)
+    {
         if (!semaphore.tryAcquire())
         {
+            if (activeReusablePermits.get() >= maxConcurrentServers)
+            {
+                throw new IllegalStateException(
+                    ("All %d LightKeeper server slot(s) (%s=%d) are held by launch-scoped @ReusableServer instance(s). "
+                        + "Increase -D%s to at least %d to run isolated classes or @FreshServer methods alongside "
+                        + "@ReusableServer.").formatted(
+                            maxConcurrentServers,
+                            MAX_CONCURRENT_SERVERS_PROPERTY,
+                            maxConcurrentServers,
+                            MAX_CONCURRENT_SERVERS_PROPERTY,
+                            maxConcurrentServers + 1
+                        )
+                );
+            }
             LOG.log(
                 System.Logger.Level.INFO,
                 "LK_PROGRESS: Waiting for an available server slot (maxConcurrentServers={0}).",
@@ -158,11 +220,19 @@ public final class ServerConcurrencyLimiter
             }
         }
         activePermits.incrementAndGet();
-        return new Permit(this);
+        if (reusable)
+        {
+            activeReusablePermits.incrementAndGet();
+        }
+        return new Permit(this, reusable);
     }
 
-    private void release()
+    private void release(boolean reusable)
     {
+        if (reusable)
+        {
+            activeReusablePermits.decrementAndGet();
+        }
         activePermits.decrementAndGet();
         semaphore.release();
     }
@@ -172,20 +242,22 @@ public final class ServerConcurrencyLimiter
      */
     public static final class Permit implements AutoCloseable
     {
-        private final ServerConcurrencyLimiter owner;
+        private final @Nullable ServerConcurrencyLimiter owner;
+        private final boolean reusable;
         private final AtomicBoolean released = new AtomicBoolean();
 
-        private Permit(ServerConcurrencyLimiter owner)
+        private Permit(@Nullable ServerConcurrencyLimiter owner, boolean reusable)
         {
-            this.owner = Objects.requireNonNull(owner, "owner may not be null.");
+            this.owner = owner;
+            this.reusable = reusable;
         }
 
         @Override
         public void close()
         {
-            if (released.compareAndSet(false, true))
+            if (released.compareAndSet(false, true) && owner != null)
             {
-                owner.release();
+                owner.release(reusable);
             }
         }
     }

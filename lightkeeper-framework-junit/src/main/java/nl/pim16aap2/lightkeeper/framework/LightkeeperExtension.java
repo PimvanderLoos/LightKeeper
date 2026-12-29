@@ -2,12 +2,10 @@ package nl.pim16aap2.lightkeeper.framework;
 
 import nl.pim16aap2.lightkeeper.framework.internal.DefaultLightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.internal.FailureDiagnosticsWriter;
-import nl.pim16aap2.lightkeeper.framework.internal.NativeMavenPreparation;
-import nl.pim16aap2.lightkeeper.framework.internal.PreparedTestRuntime;
-import nl.pim16aap2.lightkeeper.framework.internal.RuntimePreparation;
+import nl.pim16aap2.lightkeeper.framework.internal.ReusableServerSession;
 import nl.pim16aap2.lightkeeper.framework.internal.ServerConcurrencyLimiter;
 import nl.pim16aap2.lightkeeper.provisioning.session.ServerSession;
-import nl.pim16aap2.lightkeeper.runtime.ModuleTestPlan;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -16,25 +14,31 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolutionException;
 import org.junit.jupiter.api.extension.ParameterResolver;
-import org.jspecify.annotations.Nullable;
+import org.junit.platform.commons.support.AnnotationSupport;
 
+import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
 /**
  * JUnit extension for framework lifecycle management.
  * Direct launches package current producer inputs through Maven; live Failsafe runs use their own Maven export.
  *
- * <p>Discovered prepared runtimes are copied into a private mutable session for each test class, allowing test classes
- * to run safely in parallel when JUnit class parallelism is enabled (keeping methods within each class sequential).
- * Methods normally share one process; {@link FreshServer} restarts the process against the same class session and
- * retains its world state. Independent classes and JUnit launches start from the clean prepared inputs. The number of
- * concurrently running Minecraft servers per JVM is capped by {@value #MAX_CONCURRENT_SERVERS_PROPERTY} (default
- * {@code 2}). An explicitly configured runtime manifest retains
- * direct control over its existing server directory and serializes concurrent test classes sharing that directory.
+ * <p>By default, each test class is isolated: discovered prepared runtimes are copied into a private mutable session
+ * per class so independent classes can run safely in parallel when JUnit class parallelism is enabled (keeping methods
+ * within each class sequential). Ordinary methods share one process within their class, while {@link FreshServer} on a
+ * method restarts the process against the same class session and retains its world state. Concurrently running
+ * Minecraft servers per JVM are capped by {@value #MAX_CONCURRENT_SERVERS_PROPERTY} (default {@code 2}). An explicitly
+ * configured runtime manifest retains direct control over its existing server directory for unannotated classes and
+ * serializes concurrent test classes sharing that directory.
+ *
+ * <p>Classes annotated with {@link ReusableServer} opt into reusing a launch-scoped running server process (and its
+ * private session) across compatible {@code @ReusableServer} classes in the same JUnit launch, with synthetic players
+ * and captured server errors cleaned up between methods and classes. Concurrent {@code @ReusableServer} classes
+ * serialize cleanly on their shared server while isolated classes run concurrently. A {@link FreshServer}-annotated
+ * method inside a {@code @ReusableServer} class receives its own isolated fresh server process and session without
+ * stopping or polluting the shared reusable server.
  *
  * <p>On test failure the extension writes a diagnostics bundle (test outcome, captured server errors, server
  * console output and a redacted {@code index.html} overview) before cleanup — see {@link FailureDiagnosticsWriter}.
@@ -60,25 +64,49 @@ public final class LightkeeperExtension implements
         ExtensionContext.Namespace.create(LightkeeperExtension.class);
     private static final String KEY_SHARED_FRAMEWORK = "shared-framework";
     private static final String KEY_METHOD_FRAMEWORK = "method-framework";
-    private static final String KEY_CLASS_USES_FRESH_LIFECYCLE = "class-uses-fresh-lifecycle";
+    private static final String KEY_METHOD_SESSION = "method-server-session";
     private static final String KEY_CLASS_HAS_METHOD_FRESH_SERVERS = "class-has-method-fresh-servers";
+    private static final String KEY_CLASS_USES_REUSABLE_SERVER = "class-uses-reusable-server";
     private static final String KEY_SESSION = "server-session";
+    private static final String KEY_REUSABLE_SESSION = "reusable-server-session";
+
+    private final ExtensionRuntimeCoordinator runtimeCoordinator;
 
     /**
-     * Starts a shared framework when tests are not configured for per-method fresh servers.
+     * Creates the extension with the default runtime resolution and startup behavior.
+     */
+    public LightkeeperExtension()
+    {
+        this(ExtensionRuntimeCoordinator.DefaultExtensionRuntimeSupport.INSTANCE);
+    }
+
+    LightkeeperExtension(ExtensionRuntimeCoordinator.IExtensionRuntimeSupport runtimeSupport)
+    {
+        runtimeCoordinator = new ExtensionRuntimeCoordinator(NAMESPACE, runtimeSupport);
+    }
+
+    /**
+     * Starts a class-shared framework eagerly for ordinary classes that have no {@link FreshServer} methods.
      *
-     * <p>Also validates diagnostics and concurrency configuration up front: a typo in {@code lightkeeper.diagnostics}
-     * or {@value #MAX_CONCURRENT_SERVERS_PROPERTY} must fail loudly here, before any server is provisioned — not
-     * during cleanup.
+     * <p>{@link ReusableServer} classes acquire their launch-scoped server lazily when a test or {@code @BeforeAll}
+     * callback first needs it. Diagnostics and concurrency configuration are always validated up front so a typo in
+     * {@code lightkeeper.diagnostics} or {@value #MAX_CONCURRENT_SERVERS_PROPERTY} fails loudly before any server is
+     * provisioned.
      */
     @Override
     public void beforeAll(ExtensionContext context)
     {
         diagnosticsMode();
         ServerConcurrencyLimiter.configuredLimit();
-        if (usesFreshLifecycleForClass(context) || hasMethodLevelFreshServers(context))
+        if (isReusableServerClass(context) || hasMethodLevelFreshServers(context))
+        {
             return;
-        getClassStore(context).put(KEY_SHARED_FRAMEWORK, startFramework(context));
+        }
+        final ExtensionContext.Store classStore = getClassStore(context);
+        classStore.put(
+            KEY_SHARED_FRAMEWORK,
+            runtimeCoordinator.startClassFramework(context, classStore, KEY_SESSION)
+        );
     }
 
     /**
@@ -87,16 +115,35 @@ public final class LightkeeperExtension implements
     @Override
     public void beforeEach(ExtensionContext context)
     {
-        if (usesFreshLifecycleForMethod(context))
+        if (isFreshServerMethod(context))
         {
-            closeSharedFrameworkIfPresent(context);
-            getMethodStore(context).put(KEY_METHOD_FRAMEWORK, startFramework(context));
+            if (isReusableServerClass(context))
+            {
+                startIsolatedFreshMethodFramework(context);
+            }
+            else
+            {
+                closeClassSharedFrameworkIfPresent(context);
+                getMethodStore(context).put(
+                    KEY_METHOD_FRAMEWORK,
+                    runtimeCoordinator.startClassFramework(context, getClassStore(context), KEY_SESSION)
+                );
+            }
             return;
         }
 
         final ILightkeeperFramework sharedFramework = getOrStartSharedFramework(context);
         if (sharedFramework instanceof DefaultLightkeeperFramework defaultLightkeeperFramework)
-            defaultLightkeeperFramework.beginMethodScope(context.getUniqueId());
+        {
+            if (isReusableServerClass(context))
+            {
+                defaultLightkeeperFramework.beginMethodScope(classExecutionId(context), context.getUniqueId());
+            }
+            else
+            {
+                defaultLightkeeperFramework.beginMethodScope(context.getUniqueId());
+            }
+        }
     }
 
     /**
@@ -111,42 +158,53 @@ public final class LightkeeperExtension implements
     {
         if (context.getExecutionException().isPresent())
         {
-            preserveSession(context);
+            preserveActiveSession(context);
         }
         maybeWriteDiagnostics(context);
 
-        if (!usesFreshLifecycleForMethod(context))
+        if (!isFreshServerMethod(context))
         {
             final ILightkeeperFramework sharedFramework = getClassStore(context).get(
                 KEY_SHARED_FRAMEWORK,
                 ILightkeeperFramework.class
             );
             if (sharedFramework instanceof DefaultLightkeeperFramework defaultLightkeeperFramework)
+            {
                 defaultLightkeeperFramework.endMethodScope(context.getUniqueId());
+            }
             return;
         }
 
-        final ILightkeeperFramework framework = getMethodStore(context).remove(
-            KEY_METHOD_FRAMEWORK,
-            ILightkeeperFramework.class
-        );
-        if (framework != null)
-        {
-            closeFramework(framework, context);
-        }
+        closeMethodFramework(context);
     }
 
     /**
-     * Closes shared framework state after all tests in the class.
+     * Cleans up class-scoped state for {@link ReusableServer} classes, or closes the class-owned server and session
+     * for ordinary classes.
      */
     @Override
     public void afterAll(ExtensionContext context)
     {
-        final ILightkeeperFramework framework = getClassStore(context).remove(
-            KEY_SHARED_FRAMEWORK,
-            ILightkeeperFramework.class
-        );
-        final ServerSession session = getClassStore(context).get(KEY_SESSION, ServerSession.class);
+        final ExtensionContext.Store classStore = getClassStore(context);
+        if (isReusableServerClass(context))
+        {
+            classStore.remove(KEY_SHARED_FRAMEWORK);
+            final ReusableServerSession reusableSession = classStore.remove(
+                KEY_REUSABLE_SESSION,
+                ReusableServerSession.class
+            );
+            if (reusableSession != null)
+            {
+                reusableSession.releaseAfterClass(
+                    classExecutionId(context),
+                    context.getExecutionException().isPresent()
+                );
+            }
+            return;
+        }
+
+        final ILightkeeperFramework framework = classStore.remove(KEY_SHARED_FRAMEWORK, ILightkeeperFramework.class);
+        final ServerSession session = classStore.get(KEY_SESSION, ServerSession.class);
         try (session)
         {
             if (framework != null)
@@ -156,7 +214,7 @@ public final class LightkeeperExtension implements
         }
         finally
         {
-            getClassStore(context).remove(KEY_SESSION);
+            classStore.remove(KEY_SESSION);
         }
     }
 
@@ -180,18 +238,36 @@ public final class LightkeeperExtension implements
         return getFramework(extensionContext);
     }
 
-    private static boolean usesFreshLifecycleForClass(ExtensionContext context)
+    private static boolean isReusableServerClass(ExtensionContext context)
     {
         final ExtensionContext.Store store = getClassStore(context);
-        final Boolean cachedDecision = store.get(KEY_CLASS_USES_FRESH_LIFECYCLE, Boolean.class);
+        final Boolean cachedDecision = store.get(KEY_CLASS_USES_REUSABLE_SERVER, Boolean.class);
         if (cachedDecision != null)
+        {
             return cachedDecision;
+        }
 
-        final Class<?> testClass = context.getRequiredTestClass();
-        final boolean usesFreshLifecycle = testClass.isAnnotationPresent(FreshServer.class);
+        final boolean usesReusableServer = isAnnotatedWithReusableServer(context.getRequiredTestClass());
+        store.put(KEY_CLASS_USES_REUSABLE_SERVER, usesReusableServer);
+        return usesReusableServer;
+    }
 
-        store.put(KEY_CLASS_USES_FRESH_LIFECYCLE, usesFreshLifecycle);
-        return usesFreshLifecycle;
+    private static boolean isAnnotatedWithReusableServer(Class<?> testClass)
+    {
+        Class<?> current = testClass;
+        while (current != null)
+        {
+            if (AnnotationSupport.isAnnotated(current, ReusableServer.class))
+            {
+                return true;
+            }
+            if (Modifier.isStatic(current.getModifiers()))
+            {
+                break;
+            }
+            current = current.getEnclosingClass();
+        }
+        return false;
     }
 
     private static boolean hasMethodLevelFreshServers(ExtensionContext context)
@@ -199,37 +275,43 @@ public final class LightkeeperExtension implements
         final ExtensionContext.Store store = getClassStore(context);
         final Boolean cachedDecision = store.get(KEY_CLASS_HAS_METHOD_FRESH_SERVERS, Boolean.class);
         if (cachedDecision != null)
+        {
             return cachedDecision;
+        }
 
         final boolean hasMethodLevelFreshServers = Arrays.stream(context.getRequiredTestClass().getDeclaredMethods())
-            .anyMatch(method -> method.isAnnotationPresent(FreshServer.class));
-
+            .anyMatch(method -> AnnotationSupport.isAnnotated(method, FreshServer.class));
         store.put(KEY_CLASS_HAS_METHOD_FRESH_SERVERS, hasMethodLevelFreshServers);
         return hasMethodLevelFreshServers;
     }
 
-    private static boolean usesFreshLifecycleForMethod(ExtensionContext context)
+    private static boolean isFreshServerMethod(ExtensionContext context)
     {
-        if (usesFreshLifecycleForClass(context))
-            return true;
         return context.getTestMethod()
-            .map(testMethod -> testMethod.isAnnotationPresent(FreshServer.class))
+            .map(testMethod -> AnnotationSupport.isAnnotated(testMethod, FreshServer.class))
             .orElse(false);
     }
 
-    private static ILightkeeperFramework getFramework(ExtensionContext context)
+    private ILightkeeperFramework getFramework(ExtensionContext context)
     {
         final ILightkeeperFramework methodFramework = getMethodStore(context).get(
             KEY_METHOD_FRAMEWORK,
             ILightkeeperFramework.class
         );
         if (methodFramework != null)
-            return methodFramework;
-
-        if (usesFreshLifecycleForMethod(context))
         {
-            closeSharedFrameworkIfPresent(context);
-            final ILightkeeperFramework startedFramework = startFramework(context);
+            return methodFramework;
+        }
+
+        if (isFreshServerMethod(context))
+        {
+            if (isReusableServerClass(context))
+            {
+                return startIsolatedFreshMethodFramework(context);
+            }
+            closeClassSharedFrameworkIfPresent(context);
+            final ILightkeeperFramework startedFramework =
+                runtimeCoordinator.startClassFramework(context, getClassStore(context), KEY_SESSION);
             getMethodStore(context).put(KEY_METHOD_FRAMEWORK, startedFramework);
             return startedFramework;
         }
@@ -237,19 +319,42 @@ public final class LightkeeperExtension implements
         return getOrStartSharedFramework(context);
     }
 
-    private static ILightkeeperFramework getOrStartSharedFramework(ExtensionContext context)
+    private ILightkeeperFramework getOrStartSharedFramework(ExtensionContext context)
     {
-        final ExtensionContext.Store store = getClassStore(context);
-        final ILightkeeperFramework sharedFramework = store.get(KEY_SHARED_FRAMEWORK, ILightkeeperFramework.class);
+        final ExtensionContext.Store classStore = getClassStore(context);
+        final ILightkeeperFramework sharedFramework = classStore.get(KEY_SHARED_FRAMEWORK, ILightkeeperFramework.class);
         if (sharedFramework != null)
+        {
             return sharedFramework;
+        }
 
-        final ILightkeeperFramework startedFramework = startFramework(context);
-        store.put(KEY_SHARED_FRAMEWORK, startedFramework);
+        if (isReusableServerClass(context))
+        {
+            final ReusableServerSession reusableSession = runtimeCoordinator.getOrCreateReusableSession(context);
+            final ILightkeeperFramework reusableFramework =
+                reusableSession.acquireForClass(classExecutionId(context));
+            classStore.put(KEY_REUSABLE_SESSION, reusableSession);
+            classStore.put(KEY_SHARED_FRAMEWORK, reusableFramework);
+            return reusableFramework;
+        }
+
+        final ILightkeeperFramework startedFramework =
+            runtimeCoordinator.startClassFramework(context, classStore, KEY_SESSION);
+        classStore.put(KEY_SHARED_FRAMEWORK, startedFramework);
         return startedFramework;
     }
 
-    private static void closeSharedFrameworkIfPresent(ExtensionContext context)
+    private ILightkeeperFramework startIsolatedFreshMethodFramework(ExtensionContext context)
+    {
+        final ExtensionRuntimeCoordinator.IsolatedMethodRuntime isolatedRuntime =
+            runtimeCoordinator.startIsolatedFreshMethod(context);
+        final ExtensionContext.Store methodStore = getMethodStore(context);
+        methodStore.put(KEY_METHOD_SESSION, isolatedRuntime.session());
+        methodStore.put(KEY_METHOD_FRAMEWORK, isolatedRuntime.framework());
+        return isolatedRuntime.framework();
+    }
+
+    private static void closeClassSharedFrameworkIfPresent(ExtensionContext context)
     {
         final ILightkeeperFramework sharedFramework = getClassStore(context).remove(
             KEY_SHARED_FRAMEWORK,
@@ -261,55 +366,21 @@ public final class LightkeeperExtension implements
         }
     }
 
-    private static ExtensionContext.Store getMethodStore(ExtensionContext context)
+    private static void closeMethodFramework(ExtensionContext context)
     {
-        return context.getStore(NAMESPACE);
-    }
-
-    private static ExtensionContext.Store getClassStore(ExtensionContext context)
-    {
-        if (context.getTestMethod().isEmpty())
-            return context.getStore(NAMESPACE);
-        return context.getParent()
-            .map(parentContext -> parentContext.getStore(NAMESPACE))
-            .orElseGet(() -> context.getStore(NAMESPACE));
-    }
-
-    private static ILightkeeperFramework startFramework(ExtensionContext context)
-    {
-        final LightkeeperRuntimeResolver.ResolvedRuntime resolved =
-            LightkeeperRuntimeResolver.resolveRuntime(context.getRequiredTestClass());
-        final @Nullable ModuleTestPlan plan = resolved.modulePlan();
-        if (plan == null)
+        final ExtensionContext.Store methodStore = getMethodStore(context);
+        final ILightkeeperFramework framework = methodStore.remove(KEY_METHOD_FRAMEWORK, ILightkeeperFramework.class);
+        final ServerSession methodSession = methodStore.get(KEY_METHOD_SESSION, ServerSession.class);
+        try (methodSession)
         {
-            return Lightkeeper.start(Objects.requireNonNull(resolved.manifestPath()));
-        }
-        final RuntimePreparation preparation = context.getRoot().getStore(NAMESPACE).computeIfAbsent(
-            List.of("prepared-runtime", plan.moduleDirectory(),
-                System.getProperty(NativeMavenPreparation.EXECUTION_PROPERTY, "")),
-            ignored -> new RuntimePreparation(plan),
-            RuntimePreparation.class
-        );
-        final PreparedTestRuntime runtime = preparation.await();
-        final ServerConcurrencyLimiter.Permit concurrencyPermit = ServerConcurrencyLimiter.acquireGlobal();
-        @Nullable ServerSession session = null;
-        try
-        {
-            session = getClassStore(context).computeIfAbsent(
-                KEY_SESSION,
-                ignored -> Lightkeeper.createSession(runtime.snapshot(), runtime.moduleDirectory()),
-                ServerSession.class
-            );
-            return DefaultLightkeeperFramework.start(session.manifestPath(), concurrencyPermit);
-        }
-        catch (RuntimeException | Error failure)
-        {
-            concurrencyPermit.close();
-            if (session != null)
+            if (framework != null)
             {
-                session.preserve();
+                closeFramework(framework, context);
             }
-            throw failure;
+        }
+        finally
+        {
+            methodStore.remove(KEY_METHOD_SESSION);
         }
     }
 
@@ -321,41 +392,84 @@ public final class LightkeeperExtension implements
         }
         catch (RuntimeException exception)
         {
-            preserveSession(context);
+            preserveActiveSession(context);
             throw exception;
         }
     }
 
-    private static void preserveSession(ExtensionContext context)
+    private static void preserveActiveSession(ExtensionContext context)
     {
-        final ServerSession session = getClassStore(context).get(KEY_SESSION, ServerSession.class);
-        if (session != null)
+        if (isFreshServerMethod(context) && isReusableServerClass(context))
         {
-            session.preserve();
+            final ServerSession methodSession = getMethodStore(context).get(KEY_METHOD_SESSION, ServerSession.class);
+            if (methodSession != null)
+            {
+                methodSession.preserve();
+            }
+            return;
+        }
+        final ReusableServerSession reusableSession =
+            getClassStore(context).get(KEY_REUSABLE_SESSION, ReusableServerSession.class);
+        if (reusableSession != null)
+        {
+            reusableSession.preserveActiveSession();
+            return;
+        }
+        final ServerSession classSession = getClassStore(context).get(KEY_SESSION, ServerSession.class);
+        if (classSession != null)
+        {
+            classSession.preserve();
         }
     }
 
-    /**
-     * Writes a diagnostics bundle when the configured mode calls for one and a live framework exists for the
-     * current test. Never starts a framework and never throws — this runs before the cleanup in
-     * {@link #afterEach}, and a diagnostics problem (including a mode value changed to garbage mid-run) must
-     * not prevent that cleanup from running.
-     */
+    private static ExtensionContext.Store getMethodStore(ExtensionContext context)
+    {
+        return context.getStore(NAMESPACE);
+    }
+
+    private static ExtensionContext.Store getClassStore(ExtensionContext context)
+    {
+        if (context.getTestMethod().isEmpty())
+        {
+            return context.getStore(NAMESPACE);
+        }
+        return context.getParent()
+            .map(parentContext -> parentContext.getStore(NAMESPACE))
+            .orElseGet(() -> context.getStore(NAMESPACE));
+    }
+
+    private static String classExecutionId(ExtensionContext context)
+    {
+        if (context.getTestMethod().isEmpty())
+        {
+            return context.getUniqueId();
+        }
+        return context.getParent()
+            .map(ExtensionContext::getUniqueId)
+            .orElseGet(context::getUniqueId);
+    }
+
     private static void maybeWriteDiagnostics(ExtensionContext context)
     {
         try
         {
             final DiagnosticsMode mode = diagnosticsMode();
             if (mode == DiagnosticsMode.OFF)
+            {
                 return;
+            }
 
             final @Nullable Throwable failure = context.getExecutionException().orElse(null);
             if (!shouldWriteBundle(mode, failure))
+            {
                 return;
+            }
 
             final @Nullable ILightkeeperFramework framework = findExistingFramework(context);
             if (framework == null)
+            {
                 return;
+            }
 
             FailureDiagnosticsWriter.write(
                 framework,
@@ -375,32 +489,33 @@ public final class LightkeeperExtension implements
         }
     }
 
-    /**
-     * Decides whether a bundle should be written for the given mode and collected throwable.
-     *
-     * <p>An assumption abort ({@link org.opentest4j.TestAbortedException}) means the test was skipped, not
-     * failed: it never triggers an {@code on-failure} bundle, though {@code always} mode still records it.
-     */
     static boolean shouldWriteBundle(DiagnosticsMode mode, @Nullable Throwable failure)
     {
         if (mode == DiagnosticsMode.ALWAYS)
+        {
             return true;
+        }
         if (mode == DiagnosticsMode.OFF)
+        {
             return false;
+        }
         return failure != null && !(failure instanceof org.opentest4j.TestAbortedException);
     }
 
-    /**
-     * Finds the framework bound to the current test, if any, without ever starting one.
-     */
     private static @Nullable ILightkeeperFramework findExistingFramework(ExtensionContext context)
     {
+        if (isFreshServerMethod(context))
+        {
+            return getMethodStore(context).get(KEY_METHOD_FRAMEWORK, ILightkeeperFramework.class);
+        }
         final ILightkeeperFramework methodFramework = getMethodStore(context).get(
             KEY_METHOD_FRAMEWORK,
             ILightkeeperFramework.class
         );
         if (methodFramework != null)
+        {
             return methodFramework;
+        }
         return getClassStore(context).get(KEY_SHARED_FRAMEWORK, ILightkeeperFramework.class);
     }
 

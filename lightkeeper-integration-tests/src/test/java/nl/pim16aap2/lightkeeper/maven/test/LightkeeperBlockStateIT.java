@@ -5,6 +5,7 @@ import nl.pim16aap2.lightkeeper.framework.BlockRef;
 import nl.pim16aap2.lightkeeper.framework.BlockSpec;
 import nl.pim16aap2.lightkeeper.framework.ILightkeeperFramework;
 import nl.pim16aap2.lightkeeper.framework.LightkeeperExtension;
+import nl.pim16aap2.lightkeeper.framework.ReusableServer;
 import nl.pim16aap2.lightkeeper.framework.WorldHandle;
 import nl.pim16aap2.lightkeeper.framework.WorldSpec;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import static nl.pim16aap2.lightkeeper.framework.assertions.LightkeeperAssertions.*;
 
 @ExtendWith(LightkeeperExtension.class)
+@ReusableServer
 class LightkeeperBlockStateIT
 {
     @Test
