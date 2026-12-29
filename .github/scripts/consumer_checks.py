@@ -148,13 +148,16 @@ class ConsumerChecks:
                 "-Djunit.jupiter.execution.parallel.config.strategy=fixed",
                 "-Djunit.jupiter.execution.parallel.config.fixed.parallelism=4",
                 "-Dlightkeeper.maxConcurrentServers=2",
+                "-Dconsumer.expectParallelServers=true",
+                "-Dconsumer.expectedParallelDirectories=4",
             ],
         )
         require(log.count("LK_BUILD:") == 1, "Parallel classes did not share one producer build")
         require("fresh-process-and-restart-retain-world=true" in log and
                 "reusable-classes-shared-server=true" in log and
-                "independent-class-clean-world=true" in log,
-                "Parallel session isolation/reuse/restart proof missing")
+                "independent-class-clean-world=true" in log and
+                "SESSION_PROOF parallel-peak-servers=2 distinct-directories=4 distinct-concurrent-ports=true" in log,
+                "Parallel session isolation/reuse/restart/overlap proof missing")
         self.completed.append(f"{platform}: parallel JUnit test classes with maxConcurrentServers=2")
 
     def single_launch_cases(self, root, cp, expected):

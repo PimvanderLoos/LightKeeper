@@ -202,6 +202,9 @@
                             <systemPropertyVariables>
                                 <lightkeeper.runtimeManifestPath>${lightkeeper.paper.runtime-manifest.path}</lightkeeper.runtimeManifestPath>
                                 <lightkeeper.expectedServerType>paper</lightkeeper.expectedServerType>
+                                <!-- LightkeeperReusableServerIT runs an embedded @ReusableServer + @FreshServer launch
+                                     inside the Failsafe JVM, which may already hold one outer @ReusableServer slot. -->
+                                <lightkeeper.maxConcurrentServers>3</lightkeeper.maxConcurrentServers>
                             </systemPropertyVariables>
                         </configuration>
                         <goals>
@@ -217,6 +220,9 @@
                             <systemPropertyVariables>
                                 <lightkeeper.runtimeManifestPath>${lightkeeper.spigot.runtime-manifest.path}</lightkeeper.runtimeManifestPath>
                                 <lightkeeper.expectedServerType>spigot</lightkeeper.expectedServerType>
+                                <!-- LightkeeperReusableServerIT runs an embedded @ReusableServer + @FreshServer launch
+                                     inside the Failsafe JVM, which may already hold one outer @ReusableServer slot. -->
+                                <lightkeeper.maxConcurrentServers>3</lightkeeper.maxConcurrentServers>
                             </systemPropertyVariables>
                         </configuration>
                         <goals>

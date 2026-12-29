@@ -26,12 +26,15 @@ class ReusableSessionFirstIT
 
     static void verifySharedReusableServer(ILightkeeperFramework framework)
     {
-        assertThat(framework.worlds().main().name()).isNotBlank();
-        final ILightkeeperFramework previous = SHARED_FRAMEWORK.compareAndExchange(null, framework);
-        if (previous != null)
+        try (var ignored = ParallelOverlapProbe.enter(framework))
         {
-            assertThat(framework).isSameAs(previous);
-            System.out.println("SESSION_PROOF reusable-classes-shared-server=true");
+            assertThat(framework.worlds().main().name()).isNotBlank();
+            final ILightkeeperFramework previous = SHARED_FRAMEWORK.compareAndExchange(null, framework);
+            if (previous != null)
+            {
+                assertThat(framework).isSameAs(previous);
+                System.out.println("SESSION_PROOF reusable-classes-shared-server=true");
+            }
         }
     }
 }

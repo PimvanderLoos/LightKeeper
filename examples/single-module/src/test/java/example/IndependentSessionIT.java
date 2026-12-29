@@ -15,14 +15,17 @@ class IndependentSessionIT
     @Test
     void mainWorld_shouldStartFromCleanPreparedInputs(ILightkeeperFramework framework)
     {
-        // setup
-        final var world = framework.worlds().main();
+        try (var ignored = ParallelOverlapProbe.enter(framework))
+        {
+            // setup
+            final var world = framework.worlds().main();
 
-        // execute
-        final String material = world.blockTypeAt(new BlockPos(0, 240, 0));
+            // execute
+            final String material = world.blockTypeAt(new BlockPos(0, 240, 0));
 
-        // verify
-        assertThat(material).isNotEqualTo("minecraft:diamond_block");
-        System.out.println("SESSION_PROOF independent-class-clean-world=true");
+            // verify
+            assertThat(material).isNotEqualTo("minecraft:diamond_block");
+            System.out.println("SESSION_PROOF independent-class-clean-world=true");
+        }
     }
 }

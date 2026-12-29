@@ -41,7 +41,7 @@ The framework reaper protects the live test server.
 | Protect producer output or a shared server cache | [BuildInvocationLeases][] covers the Maven build. [ServerCacheLease][] protects server cache work. Both coordinate across processes. |
 | Build a deterministic cache identity | [CacheKeyUtil][] and [HashUtil][] live in provisioning. Distinguish shared prepared inputs from session-specific values. |
 | Capture, copy or dispose of a server | [ServerSnapshots][] captures and checks immutable input. [ServerSession][] owns the private copy, [ServerPortReservation][], socket and token. Preserve unrelated directories on cleanup. |
-| Cap parallel servers or serialize explicit manifests | [ServerConcurrencyLimiter][] enforces `lightkeeper.maxConcurrentServers`; [ServerDirectoryGuard][] serializes concurrent explicit-manifest classes sharing a directory. See [LightkeeperParallelExecutionIT][]. |
+| Cap parallel servers or serialize explicit manifests | [ServerConcurrencyLimiter][] enforces `lightkeeper.maxConcurrentServers`; [ServerDirectoryGuard][] serializes concurrent explicit-manifest classes sharing a directory. See [ServerConcurrencyLimiterTest][] and [consumer scenarios](../consumer-validation.md). |
 
 ## Framework and RPC
 
@@ -107,7 +107,7 @@ observation already supplies the data.
 [ServerConcurrencyLimiter]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ServerConcurrencyLimiter.java
 [ServerDirectoryGuard]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ServerDirectoryGuard.java
 [ReusableServerSession]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/ReusableServerSession.java
-[LightkeeperParallelExecutionIT]: ../../lightkeeper-integration-tests/src/test/java/nl/pim16aap2/lightkeeper/maven/test/LightkeeperParallelExecutionIT.java
+[ServerConcurrencyLimiterTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/internal/ServerConcurrencyLimiterTest.java
 [FrameworkHandleFactory]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/FrameworkHandleFactory.java
 [PlayerScopeRegistry]: ../../lightkeeper-framework-junit/src/main/java/nl/pim16aap2/lightkeeper/framework/internal/PlayerScopeRegistry.java
 [FrameworkApiVisibilityTest]: ../../lightkeeper-framework-junit/src/test/java/nl/pim16aap2/lightkeeper/framework/FrameworkApiVisibilityTest.java
