@@ -58,7 +58,7 @@
             </fieldset>
         </form>
         <p>For a separate E2E module, first add a normal JAR module with your reactor parent and list it in the parent's
-            modules. All producers and the E2E module must inherit the generated parent guard. The E2E dependency selects
+            modules. Share the version and repositories through the parent. The E2E dependency selects
             the actual packaged plugin. For attached artifacts, add the same classifier to that dependency and selector;
             see the <a href="https://github.com/PimvanderLoos/LightKeeper/tree/master/examples/reactor">tested Shade/Assembly example</a>.</p>
         <p>No project data is sent anywhere. These are copyable fragments; this page does not edit your project.</p>
@@ -72,8 +72,12 @@
     <div id="setup-output"></div>
     <section class="panel" id="doctor">
         <h2>Check setup before starting Minecraft</h2>
+        <p>Run this in the module that declares the LightKeeper plugin.</p>
         <pre><code>mvn lightkeeper:doctor</code></pre>
-        <p>Doctor inspects the effective selected modules: Maven/Java, server configuration, producer guards,
+        <p>From a reactor root, use the full plugin coordinates so Maven can resolve the goal without a parent
+            plugin entry. Replace <code>e2e</code> with your test module's artifact ID and use your SDK version.</p>
+        <pre><code>mvn -pl :e2e -am nl.pim16aap2.lightkeeper:lightkeeper-maven-plugin:1.2.0-SNAPSHOT:doctor</code></pre>
+        <p>Doctor checks the selected modules for compatible Maven and Java versions, server configuration,
             plugin-under-test selection, Failsafe skips and IDE ownership metadata. It reads configured JDK release
             metadata without executing that JVM; an unknown wrapper version is a warning. It reports errors and next
             actions without running build phases, downloading a server or writing project files. Maven may resolve the

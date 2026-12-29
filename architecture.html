@@ -40,8 +40,9 @@
         <div class="flow">
             <article class="flow-step">
                 <h3>1. Real producer lifecycle</h3>
-                <p><code>lock-build</code> protects outputs before compilation. Maven performs real filtering, generation,
-                    Shade and Assembly; <code>prepare-server</code> selects its actual artifact.</p>
+                <p>Maven runs the configured packaging steps, including filtering, generation, Shade and Assembly.
+                    <code>prepare-server</code> selects the packaged artifact and records the module settings for
+                    direct JUnit launches.</p>
             </article>
             <article class="flow-step">
                 <h3>2. Cache Resolution</h3>
