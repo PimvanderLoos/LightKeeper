@@ -87,6 +87,7 @@
             <code>framework.bots()</code>, and <code>framework.events()</code>.</p>
         <ul class="checklist">
             <li>Prepare a persistent runtime once, then <a href="ide-testing.html">run tests from the IDE gutter</a>.</li>
+            <li>Keep classes isolated by default, opt compatible sequential classes into <code>@ReusableServer</code>, or isolate individual methods with <code>@FreshServer</code>.</li>
             <li>Stop, start, restart, or crash a server; inspect its directory and captured server errors.</li>
             <li>Use safe synthetic bots by default, or select full-login bots to test the real loopback login path.</li>
             <li>Change permissions at runtime, query command completions, and inspect or click chat components.</li>

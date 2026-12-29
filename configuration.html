@@ -120,7 +120,8 @@
         <p>When JUnit parallel class execution is enabled, LightKeeper runs each discovered test class in its own
             isolated session and caps concurrently running Minecraft servers per JVM via
             <code>-Dlightkeeper.maxConcurrentServers=2</code> (default <code>2</code>; set any positive integer to
-            match available RAM and <code>memoryMb</code>). See
+            match available RAM and <code>memoryMb</code>, keeping at least <code>2</code> when mixing
+            <code>@ReusableServer</code> with isolated classes or <code>@FreshServer</code> methods). See
             <a href="ide-testing.html#parallel-execution">Parallel test class execution</a> for the
             <code>junit-platform.properties</code> setup and explicit-manifest behavior.</p>
     </section>

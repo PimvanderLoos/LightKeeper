@@ -59,11 +59,11 @@
             </article>
             <article class="flow-step">
                 <h3>5. Test Execution</h3>
-                <p><code>LightkeeperExtension</code> shares prepared inputs within the JUnit launch and creates a private mutable session per class. Processes restart within that session; independent classes receive independent copies. Explicit manifests retain direct directory control.</p>
+                <p><code>LightkeeperExtension</code> shares prepared inputs within the JUnit launch and creates a private mutable session per class by default. Opt-in <code>@ReusableServer</code> classes share one launch-scoped running server process across compatible classes, while method-level <code>@FreshServer</code> restarts within the class session (or starts an isolated server inside <code>@ReusableServer</code> classes). Explicit manifests retain direct directory control for unannotated classes.</p>
             </article>
             <article class="flow-step">
                 <h3>6. Optional Cleanup</h3>
-                <p>Successful class sessions and owned snapshots are cleaned automatically after use. Failed sessions retain
+                <p>Successful class sessions, launch-scoped reusable sessions and owned snapshots are cleaned automatically after use. Failed sessions retain
                     diagnostics; <code>cleanup-server</code> remains optional for prepared work directories.</p>
             </article>
         </div>
