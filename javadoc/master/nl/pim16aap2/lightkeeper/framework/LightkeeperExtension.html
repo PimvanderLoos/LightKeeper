@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/87a8249d471a537acfd690953be231df4e6c64e2">87a8249d471a</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/0b4ed399f4ece6691ac7e2cf35e6317615e1c146">0b4ed399f4ec</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -39,7 +39,7 @@ loadScripts(document, 'script');</script>
 <p>Summary:</p>
 <ul>
 <li><a href="#nested-class-summary">Nested</a></li>
-<li>Field</li>
+<li><a href="#field-summary">Field</a></li>
 <li><a href="#constructor-summary">Constr</a></li>
 <li><a href="#method-summary">Method</a></li>
 </ul>
@@ -47,7 +47,7 @@ loadScripts(document, 'script');</script>
 <li>
 <p>Detail:</p>
 <ul>
-<li>Field</li>
+<li><a href="#field-detail">Field</a></li>
 <li><a href="#constructor-detail">Constr</a></li>
 <li><a href="#method-detail">Method</a></li>
 </ul>
@@ -59,13 +59,13 @@ loadScripts(document, 'script');</script>
 <ul class="sub-nav-list">
 <li>Summary:&nbsp;</li>
 <li><a href="#nested-class-summary">Nested</a>&nbsp;|&nbsp;</li>
-<li>Field&nbsp;|&nbsp;</li>
+<li><a href="#field-summary">Field</a>&nbsp;|&nbsp;</li>
 <li><a href="#constructor-summary">Constr</a>&nbsp;|&nbsp;</li>
 <li><a href="#method-summary">Method</a></li>
 </ul>
 <ul class="sub-nav-list">
 <li>Detail:&nbsp;</li>
-<li>Field&nbsp;|&nbsp;</li>
+<li><a href="#field-detail">Field</a>&nbsp;|&nbsp;</li>
 <li><a href="#constructor-detail">Constr</a>&nbsp;|&nbsp;</li>
 <li><a href="#method-detail">Method</a></li>
 </ul>
@@ -101,15 +101,19 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
  Direct launches package current producer inputs through Maven; live Failsafe runs use their own Maven export.
 
  <p>By default, each test class is isolated: discovered prepared runtimes are copied into a private mutable session
- per class, and an explicitly configured runtime manifest retains direct control over its existing server directory.
- Ordinary methods share one process within their class, while <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> on a method restarts the process
- against the same class session and retains its world state.
+ per class so independent classes can run safely in parallel when JUnit class parallelism is enabled (keeping methods
+ within each class sequential). Ordinary methods share one process within their class, while <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> on a
+ method restarts the process against the same class session and retains its world state. Concurrently running
+ Minecraft servers per JVM are capped by <a href="#MAX_CONCURRENT_SERVERS_PROPERTY">"lightkeeper.maxConcurrentServers"</a> (default <code>2</code>). An explicitly
+ configured runtime manifest retains direct control over its existing server directory for unannotated classes and
+ serializes concurrent test classes sharing that directory.
 
  <p>Classes annotated with <a href="ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> opt into reusing a launch-scoped running server process (and its
  private session) across compatible <code>@ReusableServer</code> classes in the same JUnit launch, with synthetic players
- and captured server errors cleaned up between methods and classes. A <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a>-annotated method inside a
- <code>@ReusableServer</code> class receives its own isolated fresh server process and session without stopping or
- polluting the shared reusable server.
+ and captured server errors cleaned up between methods and classes. Concurrent <code>@ReusableServer</code> classes
+ serialize cleanly on their shared server while isolated classes run concurrently. A <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a>-annotated
+ method inside a <code>@ReusableServer</code> class receives its own isolated fresh server process and session without
+ stopping or polluting the shared reusable server.
 
  <p>On test failure the extension writes a diagnostics bundle (test outcome, captured server errors, server
  console output and a redacted <code>index.html</code> overview) before cleanup — see <code>FailureDiagnosticsWriter</code>.
@@ -127,6 +131,23 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <div class="inherited-list">
 <h2 id="nested-classes-inherited-from-class-org.junit.jupiter.api.extension.TestInstantiationAwareExtension">Nested classes/interfaces inherited from interface&nbsp;org.junit.jupiter.api.extension.TestInstantiationAwareExtension</h2>
 <code>org.junit.jupiter.api.extension.TestInstantiationAwareExtension.ExtensionContextScope</code></div>
+</section>
+</li>
+<!-- =========== FIELD SUMMARY =========== -->
+<li>
+<section class="field-summary" id="field-summary">
+<h2>Field Summary</h2>
+<div class="caption"><span>Fields</span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Field</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><code><a href="#MAX_CONCURRENT_SERVERS_PROPERTY" class="member-name-link">MAX_CONCURRENT_SERVERS_PROPERTY</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">System property limiting concurrently running Minecraft servers in this JVM (default <code>2</code>).</div>
+</div>
+</div>
 </section>
 </li>
 <!-- ======== CONSTRUCTOR SUMMARY ======== -->
@@ -203,6 +224,29 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 </section>
 <section class="details">
 <ul class="details-list">
+<!-- ============ FIELD DETAIL =========== -->
+<li>
+<section class="field-details" id="field-detail">
+<h2>Field Details</h2>
+<ul class="member-list">
+<li>
+<section class="detail" id="MAX_CONCURRENT_SERVERS_PROPERTY">
+<h3>MAX_CONCURRENT_SERVERS_PROPERTY</h3>
+<div class="member-signature"><span class="modifiers">public static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">MAX_CONCURRENT_SERVERS_PROPERTY</span></div>
+<div class="block">System property limiting concurrently running Minecraft servers in this JVM (default <code>2</code>).</div>
+<dl class="notes">
+<dt>See Also:</dt>
+<dd>
+<ul class="tag-list">
+<li><a href="../../../../constant-values.html#nl.pim16aap2.lightkeeper.framework.LightkeeperExtension.MAX_CONCURRENT_SERVERS_PROPERTY">Constant Field Values</a></li>
+</ul>
+</dd>
+</dl>
+</section>
+</li>
+</ul>
+</section>
+</li>
 <!-- ========= CONSTRUCTOR DETAIL ======== -->
 <li>
 <section class="constructor-details" id="constructor-detail">
@@ -230,8 +274,9 @@ implements org.junit.jupiter.api.extension.BeforeAllCallback, org.junit.jupiter.
 <div class="block">Starts a class-shared framework eagerly for ordinary classes that have no <a href="FreshServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>FreshServer</code></a> methods.
 
  <p><a href="ReusableServer.html" title="annotation interface in nl.pim16aap2.lightkeeper.framework"><code>ReusableServer</code></a> classes acquire their launch-scoped server lazily when a test or <code>@BeforeAll</code>
- callback first needs it. Diagnostics configuration is always validated up front so a typo in
- <code>lightkeeper.diagnostics</code> fails loudly before any server is provisioned.</div>
+ callback first needs it. Diagnostics and concurrency configuration are always validated up front so a typo in
+ <code>lightkeeper.diagnostics</code> or <a href="#MAX_CONCURRENT_SERVERS_PROPERTY">"lightkeeper.maxConcurrentServers"</a> fails loudly before any server is
+ provisioned.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code>beforeAll</code>&nbsp;in interface&nbsp;<code>org.junit.jupiter.api.extension.BeforeAllCallback</code></dd>

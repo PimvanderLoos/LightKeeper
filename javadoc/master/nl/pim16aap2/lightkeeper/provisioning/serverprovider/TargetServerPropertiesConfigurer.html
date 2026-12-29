@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/87a8249d471a537acfd690953be231df4e6c64e2">87a8249d471a</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/0b4ed399f4ece6691ac7e2cf35e6317615e1c146">0b4ed399f4ec</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -92,7 +92,8 @@ loadScripts(document, 'script');</script>
 <hr>
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">TargetServerPropertiesConfigurer</span>
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a></span></div>
-<div class="block">Rewrites target-server <code>server.properties</code> with runtime-specific networking values.</div>
+<div class="block">Rewrites target-server <code>server.properties</code> with runtime-specific networking values and coordinates port
+ reservations across concurrent server sessions.</div>
 </section>
 <section class="summary">
 <ul class="summary-list">
@@ -110,7 +111,18 @@ loadScripts(document, 'script');</script>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static int</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#reserveAvailableTcpPort()" class="member-name-link">reserveAvailableTcpPort</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
-<div class="block">Reserves an available local TCP port.</div>
+<div class="block">Reserves a currently available local TCP/UDP port and immediately releases the reservation handle.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#reservePort()" class="member-name-link">reservePort</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Reserves an available local loopback TCP/UDP port until the returned handle is closed.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static <a href="ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#reservePort(java.nio.file.Path)" class="member-name-link">reservePort</a><wbr>(@Nullable <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;lockFile)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4">
+<div class="block">Reserves an available local loopback TCP/UDP port until the returned handle is closed, optionally coordinating
+ across JVMs via non-blocking byte-range locks on <code>lockFile</code>.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code>static void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab1 method-summary-table-tab4"><code><a href="#rewriteWithRuntimePort(java.lang.System.Logger,java.nio.file.Path,int)" class="member-name-link">rewriteWithRuntimePort</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/System.Logger.html" title="class or interface in java.lang" class="external-link">System.Logger</a>&nbsp;log,
@@ -141,12 +153,47 @@ loadScripts(document, 'script');</script>
 <h3>reserveAvailableTcpPort</h3>
 <div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">reserveAvailableTcpPort</span>()
                                    throws <span class="exceptions"><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></span></div>
-<div class="block">Reserves an available local TCP port.</div>
+<div class="block">Reserves a currently available local TCP/UDP port and immediately releases the reservation handle.
+
+ <p>Callers that keep a server running should use <a href="#reservePort()"><code>reservePort()</code></a> or <a href="#reservePort(java.nio.file.Path)"><code>reservePort(Path)</code></a> so the
+ port stays claimed until the owning session closes.</div>
 <dl class="notes">
 <dt>Returns:</dt>
-<dd>A currently available local TCP port.</dd>
+<dd>A currently available local TCP/UDP port.</dd>
 <dt>Throws:</dt>
-<dd><code><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - If no local TCP port could be reserved.</dd>
+<dd><code><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - If no local port could be reserved.</dd>
+</dl>
+</section>
+</li>
+<li>
+<section class="detail" id="reservePort()">
+<h3>reservePort</h3>
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></span>&nbsp;<span class="element-name">reservePort</span>()
+                                         throws <span class="exceptions"><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></span></div>
+<div class="block">Reserves an available local loopback TCP/UDP port until the returned handle is closed.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>An active port reservation that must be closed when the owning session finishes.</dd>
+<dt>Throws:</dt>
+<dd><code><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - If no available local port could be reserved.</dd>
+</dl>
+</section>
+</li>
+<li>
+<section class="detail" id="reservePort(java.nio.file.Path)">
+<h3>reservePort</h3>
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></span>&nbsp;<span class="element-name">reservePort</span><wbr><span class="parameters">(@Nullable <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html" title="class or interface in java.nio.file" class="external-link">Path</a>&nbsp;lockFile)</span>
+                                         throws <span class="exceptions"><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></span></div>
+<div class="block">Reserves an available local loopback TCP/UDP port until the returned handle is closed, optionally coordinating
+ across JVMs via non-blocking byte-range locks on <code>lockFile</code>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>lockFile</code> - Optional lock file path used for cross-process byte-range locking (one byte per port number), or
+     <code>null</code> for in-JVM coordination only.</dd>
+<dt>Returns:</dt>
+<dd>An active port reservation that must be closed when the owning session finishes.</dd>
+<dt>Throws:</dt>
+<dd><code><a href="../ProvisioningException.html" title="class in nl.pim16aap2.lightkeeper.provisioning">ProvisioningException</a></code> - If no available local port could be reserved or the lock file cannot be accessed.</dd>
 </dl>
 </section>
 </li>

@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/87a8249d471a537acfd690953be231df4e6c64e2">87a8249d471a</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/0b4ed399f4ece6691ac7e2cf35e6317615e1c146">0b4ed399f4ec</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -709,6 +709,10 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/ILightkeeperFramework.html#close()" class="member-name-link">close()</a> - Method in interface nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/ILightkeeperFramework.html" title="interface in nl.pim16aap2.lightkeeper.framework">ILightkeeperFramework</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerPortReservation.html#close()" class="member-name-link">close()</a> - Method in class nl.pim16aap2.lightkeeper.provisioning.serverprovider.<a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></dt>
+<dd>
+<div class="block">Releases the port reservation idempotently.</div>
+</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/session/ServerSession.html#close()" class="member-name-link">close()</a> - Method in class nl.pim16aap2.lightkeeper.provisioning.session.<a href="nl/pim16aap2/lightkeeper/provisioning/session/ServerSession.html" title="class in nl.pim16aap2.lightkeeper.provisioning.session">ServerSession</a></dt>
 <dd>
 <div class="block">Deletes this owned session after its process stops, unless retained for failure diagnostics.</div>
@@ -3623,6 +3627,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Validates export format, snapshot ownership and invocation identity.</div>
 </dd>
+<dt><a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html#MAX_CONCURRENT_SERVERS_PROPERTY" class="member-name-link">MAX_CONCURRENT_SERVERS_PROPERTY</a> - Static variable in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/LightkeeperExtension.html" title="class in nl.pim16aap2.lightkeeper.framework">LightkeeperExtension</a></dt>
+<dd>
+<div class="block">System property limiting concurrently running Minecraft servers in this JVM (default <code>2</code>).</div>
+</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/protocol/QueryEntities.Command.html#maxX()" class="member-name-link">maxX()</a> - Method in record class nl.pim16aap2.lightkeeper.protocol.<a href="nl/pim16aap2/lightkeeper/protocol/QueryEntities.Command.html" title="class in nl.pim16aap2.lightkeeper.protocol">QueryEntities.Command</a></dt>
 <dd>
 <div class="block">Returns the value of the <a href="./nl/pim16aap2/lightkeeper/protocol/QueryEntities.Command.html#param-maxX"><code>maxX</code></a> record component.</div>
@@ -4263,6 +4271,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Validates and normalizes the value.</div>
 </dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerPortReservation.html#port()" class="member-name-link">port()</a> - Method in class nl.pim16aap2.lightkeeper.provisioning.serverprovider.<a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></dt>
+<dd>
+<div class="block">Returns the reserved local port number.</div>
+</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/BlockRef.html#pos()" class="member-name-link">pos()</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/BlockRef.html" title="class in nl.pim16aap2.lightkeeper.framework">BlockRef</a></dt>
 <dd>
 <div class="block">Gets this reference's position.</div>
@@ -4727,7 +4739,16 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html#reserveAvailableTcpPort()" class="member-name-link">reserveAvailableTcpPort()</a> - Static method in class nl.pim16aap2.lightkeeper.provisioning.serverprovider.<a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">TargetServerPropertiesConfigurer</a></dt>
 <dd>
-<div class="block">Reserves an available local TCP port.</div>
+<div class="block">Reserves a currently available local TCP/UDP port and immediately releases the reservation handle.</div>
+</dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html#reservePort()" class="member-name-link">reservePort()</a> - Static method in class nl.pim16aap2.lightkeeper.provisioning.serverprovider.<a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">TargetServerPropertiesConfigurer</a></dt>
+<dd>
+<div class="block">Reserves an available local loopback TCP/UDP port until the returned handle is closed.</div>
+</dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html#reservePort(java.nio.file.Path)" class="member-name-link">reservePort(Path)</a> - Static method in class nl.pim16aap2.lightkeeper.provisioning.serverprovider.<a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">TargetServerPropertiesConfigurer</a></dt>
+<dd>
+<div class="block">Reserves an available local loopback TCP/UDP port until the returned handle is closed, optionally coordinating
+ across JVMs via non-blocking byte-range locks on <code>lockFile</code>.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/PaperDownloadsClient.html#resolveBuild(java.lang.String)" class="member-name-link">resolveBuild(String)</a> - Method in class nl.pim16aap2.lightkeeper.provisioning.<a href="nl/pim16aap2/lightkeeper/provisioning/PaperDownloadsClient.html" title="class in nl.pim16aap2.lightkeeper.provisioning">PaperDownloadsClient</a></dt>
 <dd>
@@ -5292,6 +5313,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Creates an instance of a <code>ServerPluginSnapshot</code> record class.</div>
 </dd>
+<dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerPortReservation.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a> - Class in <a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/package-summary.html">nl.pim16aap2.lightkeeper.provisioning.serverprovider</a></dt>
+<dd>
+<div class="block">Active reservation of a local TCP/UDP port pair (<code>server-port</code> and <code>query.port</code>) for a server session.</div>
+</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/ServerProvider.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerProvider</a> - Class in <a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/package-summary.html">nl.pim16aap2.lightkeeper.provisioning.serverprovider</a></dt>
 <dd>
 <div class="block">Represents a provider for a specific type of server.</div>
@@ -5632,7 +5657,8 @@ loadScripts(document, 'script');</script>
 <dd>&nbsp;</dd>
 <dt><a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/TargetServerPropertiesConfigurer.html" class="type-name-link" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">TargetServerPropertiesConfigurer</a> - Class in <a href="nl/pim16aap2/lightkeeper/provisioning/serverprovider/package-summary.html">nl.pim16aap2.lightkeeper.provisioning.serverprovider</a></dt>
 <dd>
-<div class="block">Rewrites target-server <code>server.properties</code> with runtime-specific networking values.</div>
+<div class="block">Rewrites target-server <code>server.properties</code> with runtime-specific networking values and coordinates port
+ reservations across concurrent server sessions.</div>
 </dd>
 <dt><a href="nl/pim16aap2/lightkeeper/framework/PlayerHandle.html#teleport(nl.pim16aap2.lightkeeper.framework.WorldHandle,double,double,double)" class="member-name-link">teleport(WorldHandle, double, double, double)</a> - Method in class nl.pim16aap2.lightkeeper.framework.<a href="nl/pim16aap2/lightkeeper/framework/PlayerHandle.html" title="class in nl.pim16aap2.lightkeeper.framework">PlayerHandle</a></dt>
 <dd>

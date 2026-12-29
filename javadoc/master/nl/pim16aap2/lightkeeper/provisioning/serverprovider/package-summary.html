@@ -20,7 +20,7 @@ loadScripts(document, 'script');</script>
 <div>JavaScript is disabled on your browser.</div>
 </noscript>
 <div class="flex-box">
-<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/87a8249d471a537acfd690953be231df4e6c64e2">87a8249d471a</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
+<header role="banner" class="flex-header"><div class="lightkeeper-version">Master — development build · Maven 1.2.0-SNAPSHOT · <a href="https://github.com/PimvanderLoos/LightKeeper/commit/0b4ed399f4ece6691ac7e2cf35e6317615e1c146">0b4ed399f4ec</a> · <a href="https://lightkeeper.pim16aap2.nl/javadoc/">API versions</a> · <a href="https://lightkeeper.pim16aap2.nl/">Current master guides</a></div>
 <nav role="navigation">
 <!-- ========= START OF TOP NAVBAR ======= -->
 <div class="top-nav" id="navbar-top"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button>
@@ -112,17 +112,22 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="PaperServerProvider.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">PaperServerProvider</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">&nbsp;</div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ServerProvider.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerProvider</a></div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ServerPortReservation.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerPortReservation</a></div>
 <div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Active reservation of a local TCP/UDP port pair (<code>server-port</code> and <code>query.port</code>) for a server session.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="ServerProvider.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">ServerProvider</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Represents a provider for a specific type of server.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="SpigotServerProvider.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">SpigotServerProvider</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="SpigotServerProvider.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">SpigotServerProvider</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Server provider that builds Spigot jars via BuildTools and prepares a reusable base server.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="TargetServerPropertiesConfigurer.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">TargetServerPropertiesConfigurer</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab2">
-<div class="block">Rewrites target-server <code>server.properties</code> with runtime-specific networking values.</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="TargetServerPropertiesConfigurer.html" title="class in nl.pim16aap2.lightkeeper.provisioning.serverprovider">TargetServerPropertiesConfigurer</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Rewrites target-server <code>server.properties</code> with runtime-specific networking values and coordinates port
+ reservations across concurrent server sessions.</div>
 </div>
 </div>
 </div>
