@@ -75,7 +75,7 @@ final class AgentSyntheticPlayerStore
     }
 
     /** Verifies that a queued removal still belongs to the current registration. */
-    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    @SuppressWarnings({"PMD.CompareObjectsWithEquals", "ReferenceEquality"})
         // Removal claims are matched by instance identity, matching AtomicReference.compareAndSet.
     void requireCurrentRemoval(UUID uuid, CompletableFuture<Boolean> disconnect)
     {
