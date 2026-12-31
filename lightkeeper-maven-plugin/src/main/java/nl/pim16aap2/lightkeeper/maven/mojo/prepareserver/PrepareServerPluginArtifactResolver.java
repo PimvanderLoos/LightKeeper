@@ -196,7 +196,7 @@ final class PrepareServerPluginArtifactResolver
                     "maven:" + artifact
                 ));
             }
-            return resolvedPluginArtifacts;
+            return List.copyOf(resolvedPluginArtifacts);
         }
         catch (DependencyResolutionException exception)
         {

@@ -75,9 +75,11 @@ final class AgentSyntheticPlayerStore
     }
 
     /** Verifies that a queued removal still belongs to the current registration. */
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+        // Removal claims are matched by instance identity, matching AtomicReference.compareAndSet.
     void requireCurrentRemoval(UUID uuid, CompletableFuture<Boolean> disconnect)
     {
-        if (!disconnect.equals(getRequiredState(uuid).pendingRemoval.get()))
+        if (getRequiredState(uuid).pendingRemoval.get() != disconnect)
         {
             throw new AgentProtocolException(
                 AgentErrorCode.REQUEST_FAILED, "Synthetic player '%s' changed during removal.".formatted(uuid)
