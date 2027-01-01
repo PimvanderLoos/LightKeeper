@@ -38,6 +38,26 @@ class AgentSyntheticPlayerStoreTest
     }
 
     @Test
+    void requireCurrentRemoval_shouldAcceptActiveRemovalClaimAndRejectOtherClaims()
+    {
+        // setup
+        final var store = new AgentSyntheticPlayerStore();
+        final UUID uuid = UUID.randomUUID();
+        final Player player = mock();
+        final var activeRemoval = new CompletableFuture<Boolean>();
+        final var otherRemoval = new CompletableFuture<Boolean>();
+        store.registerSyntheticPlayer(uuid, player);
+        store.beginRemoval(uuid, activeRemoval);
+
+        // execute + verify
+        assertThatCode(() -> store.requireCurrentRemoval(uuid, activeRemoval)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> store.requireCurrentRemoval(uuid, otherRemoval))
+            .isInstanceOfSatisfying(AgentProtocolException.class, exception ->
+                assertThat(exception.errorCode()).isEqualTo(AgentErrorCode.REQUEST_FAILED))
+            .hasMessageContaining(uuid.toString());
+    }
+
+    @Test
     void getRequiredActivePlayer_shouldReportDeadPlayer()
     {
         // setup

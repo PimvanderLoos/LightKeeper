@@ -313,7 +313,7 @@ final class AgentServerErrorCapture
 
         final List<String> truncated = new ArrayList<>(lines.subList(0, MAX_STACK_TRACE_LINES));
         truncated.add("... (%d more lines truncated)".formatted(lines.size() - MAX_STACK_TRACE_LINES));
-        return truncated;
+        return List.copyOf(truncated);
     }
 
     /**
